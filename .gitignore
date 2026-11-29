@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv*/
+# Large or regenerable artifacts
+data/raw/
+data/sample/
+models/*.joblib
+reports/
+*.log
+.agents/

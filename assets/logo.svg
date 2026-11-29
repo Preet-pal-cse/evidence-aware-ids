@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="236" height="48" viewBox="0 0 236 48" fill="none">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B8DEF"/>
+      <stop offset="1" stop-color="#2F6FEB"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 3 L39 9 V22 C39 33 31.5 41 22 45 C12.5 41 5 33 5 22 V9 Z" fill="url(#g)"/>
+  <path d="M22 3 L39 9 V22 C39 33 31.5 41 22 45 C12.5 41 5 33 5 22 V9 Z" stroke="#C9D7F5" stroke-opacity="0.35" stroke-width="1"/>
+  <path d="M14.5 24.5 L20 30 L30.5 18" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="50" y="22" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="17" font-weight="700" fill="#E6EAF2" letter-spacing="0.4">EVIDENCE-AWARE</text>
+  <text x="50" y="39" font-family="IBM Plex Sans, Segoe UI, sans-serif" font-size="11" font-weight="500" fill="#8B97AD" letter-spacing="2.2">INTRUSION DETECTION</text>
+</svg>

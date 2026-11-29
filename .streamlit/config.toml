@@ -1,0 +1,40 @@
+[theme]
+base = "dark"
+primaryColor = "#2F6FEB"
+backgroundColor = "#0A1020"
+secondaryBackgroundColor = "#111A2E"
+textColor = "#E6EAF2"
+borderColor = "#22304A"
+linkColor = "#8AB4FF"
+font = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+headingFont = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+codeFont = "'IBM Plex Mono':https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+headingFontSizes = ["2.1rem", "1.45rem", "1.15rem", "1rem", "0.95rem", "0.9rem"]
+metricValueFontWeight = 600
+baseRadius = "medium"
+showWidgetBorder = true
+showSidebarBorder = true
+redColor = "#E5484D"
+orangeColor = "#F2994A"
+yellowColor = "#E2C044"
+greenColor = "#30A46C"
+blueColor = "#3E7BFA"
+dataframeHeaderBackgroundColor = "#16213A"
+dataframeBorderColor = "#22304A"
+chartCategoricalColors = ["#3E7BFA", "#E5484D", "#30A46C", "#F2994A", "#A78BFA", "#E2C044", "#8B97AD"]
+
+[theme.sidebar]
+backgroundColor = "#0D1528"
+secondaryBackgroundColor = "#152038"
+borderColor = "#22304A"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+headless = true
+maxUploadSize = 200
+
+[browser]
+gatherUsageStats = false

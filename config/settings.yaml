@@ -1,0 +1,137 @@
+# Evidence-Aware Network Security Configuration
+# Centralized thresholds, canonical features, corruption rates, and model parameters.
+
+project:
+  name: "Evidence-Aware Network Security IDS"
+  version: "1.0.0"
+  random_seed: 42
+  log_level: "INFO"
+
+paths:
+  sample_data: "data/sample/sample_network_flows.csv"
+  # Official UNSW-NB15 partitions (create with: python scripts/prepare_unsw.py).
+  # When present they are used for training/evaluation instead of the synthetic sample.
+  train_data: "data/raw/unsw_nb15_train.csv"
+  test_data: "data/raw/unsw_nb15_test.csv"
+  raw_dir: "data/raw"
+  models_dir: "models"
+  reports_dir: "reports"
+  audit_csv: "reports/audit_log.csv"
+  audit_json: "reports/audit_log.json"
+  eval_report_json: "reports/evaluation_report.json"
+
+data:
+  sample_size: 2500
+  test_size: 0.25
+  stratify: true
+  numeric_features:
+    - "duration"
+    - "src_bytes"
+    - "dst_bytes"
+    - "src_packets"
+    - "dst_packets"
+    - "bytes_per_sec"
+    - "packets_per_sec"
+    - "src_ttl"
+    - "dst_ttl"
+    - "src_port"
+    - "dst_port"
+    - "syn_flag_count"
+    - "ack_flag_count"
+    - "rst_flag_count"
+    - "fin_flag_count"
+    - "mean_packet_size"
+  categorical_features:
+    - "protocol"
+    - "service"
+    - "state"
+  target_column: "label"
+  category_column: "attack_category"
+  metadata_columns:
+    - "flow_id"
+    - "src_ip"
+    - "dst_ip"
+
+preprocessing:
+  numeric_imputation: "median"
+  categorical_imputation: "constant"
+  categorical_fill_value: "UNKNOWN"
+  scaler: "robust"  # "robust" or "standard"
+  log_transform: true  # sign(x)*log1p(|x|) on numeric features; tames heavy-tailed byte/packet counts
+
+models:
+  primary_model: "random_forest"
+  random_forest:
+    n_estimators: 200
+    max_depth: 16
+    min_samples_split: 4
+    min_samples_leaf: 2
+    class_weight: "balanced"
+    n_jobs: -1
+  logistic_regression:
+    C: 1.0
+    max_iter: 1000
+    solver: "lbfgs"
+    class_weight: "balanced"
+
+evidence_checker:
+  thresholds:
+    high_reliability: 0.80
+    low_reliability: 0.55
+    missing_warn_rate: 0.10
+    missing_critical_rate: 0.30
+    max_duration_sec: 86400.0
+    max_bytes_per_sec: 12500000000.0  # 100 Gbps ceiling
+    max_packets_per_sec: 20000000.0   # 20 Mpps ceiling
+    min_ip_packet_bytes: 20.0
+    max_ip_packet_bytes: 65535.0
+    rate_ratio_tolerance: 5.0
+    mean_pkt_rel_tolerance: 0.50
+    mean_pkt_abs_tolerance: 32.0
+  critical_features:
+    - "duration"
+    - "src_bytes"
+    - "dst_bytes"
+    - "src_packets"
+    - "dst_packets"
+    - "protocol"
+  penalties:
+    missing_critical_feature: 0.15
+    missing_optional_feature: 0.05
+    non_finite_value: 0.15
+    high_missing_rate: 0.25
+    out_of_range_minor: 0.15
+    out_of_range_critical: 0.30
+    physics_violation: 0.25
+    protocol_break: 0.35
+    unknown_protocol: 0.15
+
+policy:
+  prob_high: 0.75
+  prob_low: 0.35
+  reliability_high: 0.80
+  reliability_low: 0.55
+  critical_override_blocks_auto_escalate: true
+  explainability_top_k: 5
+
+corruption:
+  default_profile: "moderate"
+  profiles:
+    mild:
+      row_corruption_rate: 0.15
+      missingness_rate: 0.10
+      out_of_range_rate: 0.05
+      protocol_break_rate: 0.05
+      physics_violation_rate: 0.05
+    moderate:
+      row_corruption_rate: 0.35
+      missingness_rate: 0.20
+      out_of_range_rate: 0.15
+      protocol_break_rate: 0.15
+      physics_violation_rate: 0.15
+    severe:
+      row_corruption_rate: 0.60
+      missingness_rate: 0.35
+      out_of_range_rate: 0.25
+      protocol_break_rate: 0.25
+      physics_violation_rate: 0.25
