@@ -9,8 +9,9 @@
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.67-FF4B4B?logo=streamlit&logoColor=white)
 ![Dataset](https://img.shields.io/badge/Dataset-UNSW--NB15-1E3A6B)
 ![Tests](https://img.shields.io/badge/tests-38%20passing-23855A)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-[Key results](#key-results) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Real-time monitoring](#real-time-monitoring) · [Documentation](#documentation) · [Limitations](#limitations)
+[Key results](#key-results) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Real-time monitoring](#real-time-monitoring) · [Documentation](#documentation) · [Limitations](#limitations) · [License](#license)
 
 ![Security Operations Console](docs/images/dashboard_overview.png)
 
@@ -225,3 +226,7 @@ This project uses the UNSW-NB15 dataset. Please cite the original authors when u
 > N. Moustafa and J. Slay, "The evaluation of Network Anomaly Detection Systems: Statistical analysis of the UNSW-NB15 data set and the comparison with the KDD99 data set," *Information Security Journal: A Global Perspective*, 2016.
 
 Dataset home page: [research.unsw.edu.au/projects/unsw-nb15-dataset](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
+
+## License
+
+Released under the [MIT License](LICENSE). The UNSW-NB15 dataset is not included in this repository and remains subject to its authors' terms.
