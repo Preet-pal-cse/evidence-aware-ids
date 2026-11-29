@@ -45,6 +45,11 @@ data:
     - "protocol"
     - "service"
     - "state"
+  # Features kept for evidence checks but withheld from the models. In UNSW-NB15, TTL values are
+  # artefacts of the lab topology (benign ~31, attacks ~254) that do not transfer to other networks.
+  model_excluded_features:
+    - "src_ttl"
+    - "dst_ttl"
   target_column: "label"
   category_column: "attack_category"
   metadata_columns:
@@ -61,6 +66,16 @@ preprocessing:
 
 models:
   primary_model: "random_forest"
+  train:  # models trained by main.py, in display order
+    - "random_forest"
+    - "hist_gradient_boosting"
+    - "logistic_regression"
+  hist_gradient_boosting:
+    max_iter: 400
+    learning_rate: 0.08
+    max_leaf_nodes: 63
+    l2_regularization: 1.0
+    class_weight: "balanced"
   random_forest:
     n_estimators: 200
     max_depth: 16
@@ -70,7 +85,7 @@ models:
     n_jobs: -1
   logistic_regression:
     C: 1.0
-    max_iter: 1000
+    max_iter: 2000
     solver: "lbfgs"
     class_weight: "balanced"
 
@@ -112,7 +127,19 @@ policy:
   reliability_high: 0.80
   reliability_low: 0.55
   critical_override_blocks_auto_escalate: true
+  # Learn prob_high / prob_low per model from out-of-fold training predictions so that at most these
+  # shares of benign flows are auto-escalated and of attacks are auto-closed. prob_high/prob_low above
+  # remain the fallback for models trained without learned thresholds.
+  learn_thresholds: true
+  max_benign_auto_escalation: 0.01
+  max_attack_auto_close: 0.01
   explainability_top_k: 5
+
+alerts:
+  log_dir: "reports/live"              # one CSV per live session
+  alerts_jsonl: "reports/alerts.jsonl" # Tier 1 alerts as JSON lines (SIEM-ready)
+  webhook_url: ""                      # optional: POST each alert as JSON (Slack/Teams/SOAR)
+  min_tier: 1                          # 1 = only auto-escalations, 2 = also manual-triage alerts
 
 corruption:
   default_profile: "moderate"

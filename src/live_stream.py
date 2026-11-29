@@ -383,6 +383,7 @@ class LiveSession:
     window: int = 5000                       # decisions kept in memory
     max_per_tick: int = 400
     guard: Any = None                        # optional DomainGuard (model applicability)
+    sink: Any = None                         # optional AlertSink (persistence + alert delivery)
 
     def __post_init__(self) -> None:
         self.records: Deque[Dict[str, Any]] = deque(maxlen=self.window)
@@ -464,6 +465,11 @@ class LiveSession:
             self.tier_totals[dec.tier] = self.tier_totals.get(dec.tier, 0) + 1
         self.total += n
         self.records.extend(new)
+        if self.sink is not None:
+            try:
+                self.sink.write(new)
+            except Exception as exc:  # disk problems must not stop monitoring
+                logger.warning("Alert sink write failed: %s", exc)
         return new
 
     def frame(self) -> pd.DataFrame:
@@ -473,3 +479,5 @@ class LiveSession:
         self.running = False
         if self.is_capture:
             self.source.stop()
+        if self.sink is not None:
+            self.sink.close()

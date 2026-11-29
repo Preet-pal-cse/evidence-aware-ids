@@ -26,7 +26,8 @@ from src.config_loader import load_config
 from src.domain_guard import DomainGuard
 from src.evidence_checker import EvidenceChecker
 from src.live_stream import CaptureSource, LiveSession, ReplaySource, list_interfaces
-from src.model import IDSModelBundle
+from src.alerting import AlertSink
+from src.model import IDSModelBundle, policy_config_for
 from src.policy import ALL_TIERS, TIER_1, TIER_2, DecisionPolicyEngine
 from src.schema_mapper import generate_synthetic_flows, map_to_canonical
 
@@ -44,6 +45,8 @@ def main() -> int:
     ap.add_argument("--no-guard", action="store_true", help="Disable the model applicability guard.")
     ap.add_argument("--all", action="store_true", help="Print every flow, not only Tier 1-2 alerts.")
     ap.add_argument("--duration", type=float, default=0, help="Stop after N seconds (0 = until Ctrl+C).")
+    ap.add_argument("--max-age", type=float, default=8.0, help="Score long capture flows after N seconds.")
+    ap.add_argument("--no-save", action="store_true", help="Do not write session CSV / alerts JSONL.")
     ap.add_argument("--list-ifaces", action="store_true")
     args = ap.parse_args()
 
@@ -66,14 +69,18 @@ def main() -> int:
         src.fault_profile = None if args.faults == "off" else args.faults
         absent = mapped.absent_schema_features
     else:
-        src = CaptureSource(iface=args.iface, bpf_filter=args.filter)
+        src = CaptureSource(iface=args.iface, bpf_filter=args.filter, active_timeout=args.max_age)
         if not src.start():
             print(f"Capture failed: {src.error}", file=sys.stderr)
             return 1
         absent = []
 
-    sess = LiveSession(bundle, EvidenceChecker(cfg.evidence_checker), DecisionPolicyEngine(cfg.policy), src,
-                       absent_features=absent, rate=args.rate, guard=guard)
+    sink = None if args.no_save else AlertSink(cfg.alerts.log_dir, cfg.alerts.alerts_jsonl, cfg.alerts.webhook_url,
+                                               cfg.alerts.min_tier, source=args.source)
+    sess = LiveSession(bundle, EvidenceChecker(cfg.evidence_checker),
+                       DecisionPolicyEngine(policy_config_for(bundle, cfg.policy)), src,
+                       absent_features=absent, rate=args.rate, guard=guard, sink=sink,
+                       max_per_tick=max(400, int(args.rate * 3)))
     print(f"Monitoring ({args.source}, model={model_name}, guard={'on' if guard else 'off'}). Ctrl+C to stop.\n")
     print(f"{'time':8}  {'decision':11}  {'sev':>3}  {'p(att)':>6}  {'rel':>4}  {'flow':12}  {'proto/svc':14}  findings")
     start = time.time()
@@ -90,6 +97,8 @@ def main() -> int:
         pass
     finally:
         sess.stop()
+    if sink is not None:
+        print(f"\nSession saved to {sink.session_csv} ({sink.alerts_written} alerts -> {sink.alerts_jsonl})")
     print("\nSession summary:", sess.total, "flows |",
           ", ".join(f"{TIER_TAG[t].strip()}: {sess.tier_totals.get(t, 0)}" for t in ALL_TIERS))
     return 0

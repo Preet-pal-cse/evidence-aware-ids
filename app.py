@@ -36,7 +36,8 @@ from src.evaluate import compute_metrics, evaluate_condition
 from src.evidence_checker import RULE_DESCRIPTIONS, EvidenceChecker
 from src.live_stream import CaptureSource, LiveSession, ReplaySource, capture_available, list_interfaces
 from src.explainability import compute_global_feature_importance, explain_batch
-from src.model import IDSModelBundle, train_models
+from src.alerting import AlertSink
+from src.model import IDSModelBundle, policy_config_for, train_models
 from src.policy import ALL_TIERS, TIER_1, TIER_2, TIER_3, TIER_4, DecisionPolicyEngine
 from src.preprocess import FlowPreprocessor, split_dataset
 from src.schema_mapper import generate_synthetic_flows, map_to_canonical
@@ -66,7 +67,8 @@ TIER_META: Dict[str, Dict[str, str]] = {
 }
 CATEGORY_COLORS = {"completeness": "#3E7BFA", "range": "#A78BFA", "physics": "#F2994A", "protocol": "#E5484D",
                    "model": "#2DD4BF"}
-MODEL_LABELS = {"random_forest": "Random Forest", "logistic_regression": "Logistic Regression"}
+MODEL_LABELS = {"random_forest": "Random Forest", "hist_gradient_boosting": "Gradient Boosting",
+                "logistic_regression": "Logistic Regression"}
 SOURCE_REFERENCE = "Reference stream"
 SOURCE_UPLOAD = "Upload CSV"
 
@@ -146,7 +148,7 @@ def _load_sample(cfg: AppConfig) -> pd.DataFrame:
 def load_bundles() -> Dict[str, IDSModelBundle]:
     cfg = get_config()
     bundles: Dict[str, IDSModelBundle] = {}
-    for name in ("random_forest", "logistic_regression"):
+    for name in cfg.models.train:
         path = cfg.paths.models_dir / f"{name}.joblib"
         if path.exists():
             try:
@@ -154,7 +156,7 @@ def load_bundles() -> Dict[str, IDSModelBundle]:
             except Exception:  # incompatible pickle -> retrain below
                 bundles = {}
                 break
-    if len(bundles) == 2:
+    if len(bundles) == len(cfg.models.train):
         return bundles
 
     if cfg.paths.has_official_split:
@@ -166,7 +168,7 @@ def load_bundles() -> Dict[str, IDSModelBundle]:
         split = split_dataset(mapped.dataframe, cfg.data, random_seed=cfg.project.random_seed)
         train_df, y_train = split.train_df, split.y_train
     prep = FlowPreprocessor(cfg.data, cfg.preprocessing)
-    bundles = train_models(train_df, y_train, prep, cfg.models, cfg.project.random_seed)
+    bundles = train_models(train_df, y_train, prep, cfg.models, cfg.project.random_seed, policy_config=cfg.policy)
     for bundle in bundles.values():
         bundle.save(cfg.paths.models_dir)
     return bundles
@@ -209,7 +211,7 @@ def run_analysis(model_name: str, upload: Optional[bytes], max_rows: int, simula
     active_df = corr.degraded_df if corr is not None else clean_df
 
     checker = EvidenceChecker(cfg.evidence_checker)
-    policy = DecisionPolicyEngine(cfg.policy)
+    policy = DecisionPolicyEngine(policy_config_for(bundle, cfg.policy))
     assessments, ev_summary = checker.assess_batch(active_df, absent_schema_features=mapped.absent_schema_features)
     guard = load_guard(model_name)
     if guard is not None:
@@ -274,13 +276,15 @@ def run_assurance(model_name: str, upload: Optional[bytes], max_rows: int, profi
         return None
     y = clean_df["label"].astype(int).to_numpy()
     checker = EvidenceChecker(cfg.evidence_checker)
-    policy = DecisionPolicyEngine(cfg.policy)
+    policy = DecisionPolicyEngine(policy_config_for(bundle, cfg.policy))
+    guard = load_guard(model_name)
     corr = res["corruption"]
     c_eval, c_probs, _, _ = evaluate_condition(bundle, clean_df, y, checker, policy, "clean",
-                                               absent_schema_features=res["absent"], compute_explanations=False)
+                                               absent_schema_features=res["absent"], compute_explanations=False,
+                                               domain_guard=guard)
     d_eval, d_probs, _, _ = evaluate_condition(bundle, corr.degraded_df, y, checker, policy, f"degraded:{profile}",
                                                corruption_result=corr, absent_schema_features=res["absent"],
-                                               compute_explanations=False)
+                                               compute_explanations=False, domain_guard=guard)
     return {"clean": c_eval, "degraded": d_eval, "y": y, "clean_probs": c_probs, "deg_probs": d_probs,
             "importance": compute_global_feature_importance(bundle)}
 
@@ -401,21 +405,25 @@ def _live_reset() -> None:
 
 
 def _build_live_session(cfg: AppConfig, bundles: Dict[str, IDSModelBundle], model_name: str, source: str,
-                        rate: int, iface: Optional[str], bpf: str, guard_on: bool) -> Optional[LiveSession]:
+                        rate: int, iface: Optional[str], bpf: str, guard_on: bool, persist: bool = True,
+                        max_age: float = 8.0) -> Optional[LiveSession]:
     bundle = bundles[model_name]
     checker = EvidenceChecker(cfg.evidence_checker)
-    policy = DecisionPolicyEngine(cfg.policy)
+    policy = DecisionPolicyEngine(policy_config_for(bundle, cfg.policy))
     guard = load_guard(model_name) if guard_on else None
     if source == LIVE_REPLAY:
         pool, absent = replay_pool()
         src: Any = ReplaySource(pool, absent, cfg.corruption, seed=int(time.time()) % 100_000)
     else:
-        src = CaptureSource(iface=iface, bpf_filter=bpf or "ip or ip6")
+        src = CaptureSource(iface=iface, bpf_filter=bpf or "ip or ip6", active_timeout=float(max_age))
         if not src.start():
             st.session_state["live_error"] = src.error or "Unable to start packet capture."
             return None
         absent = []
-    return LiveSession(bundle, checker, policy, src, absent_features=absent, rate=float(rate), guard=guard)
+    sink = (AlertSink(cfg.alerts.log_dir, cfg.alerts.alerts_jsonl, cfg.alerts.webhook_url, cfg.alerts.min_tier,
+                      source="capture" if source == LIVE_CAPTURE else "replay") if persist else None)
+    return LiveSession(bundle, checker, policy, src, absent_features=absent, rate=float(rate), guard=guard,
+                       sink=sink, max_per_tick=max(400, int(rate) * 3))
 
 
 def render_live(cfg: AppConfig, bundles: Dict[str, IDSModelBundle]) -> None:
@@ -435,9 +443,9 @@ def render_live(cfg: AppConfig, bundles: Dict[str, IDSModelBundle]) -> None:
         )
         source = st.segmented_control("Traffic source", [LIVE_REPLAY, LIVE_CAPTURE], default=LIVE_REPLAY,
                                       required=True, key="live_source", on_change=_live_reset, width="stretch")
-        iface, bpf, rate, fault = None, "ip or ip6", 25, "off"
+        iface, bpf, rate, fault, max_age = None, "ip or ip6", 25, "off", 8
         if source == LIVE_REPLAY:
-            rate = st.slider("Stream rate (flows / second)", 5, 200, 25, 5, key="live_rate")
+            rate = st.slider("Stream rate (flows / second)", 5, 500, 25, 5, key="live_rate")
             fault = st.segmented_control("Sensor faults", ["off"] + profiles_, default="off", required=True,
                                          format_func=str.capitalize, key="live_fault", width="stretch",
                                          help="Injects faults into the streamed telemetry in real time.")
@@ -450,9 +458,15 @@ def render_live(cfg: AppConfig, bundles: Dict[str, IDSModelBundle]) -> None:
             iface = st.selectbox("Network interface", options=list(labels) or [None], key="live_iface",
                                  format_func=lambda n: labels.get(n, "No interface found"), on_change=_live_reset)
             bpf = st.text_input("Capture filter (BPF)", value="ip or ip6", key="live_bpf", on_change=_live_reset)
-            st.caption("A flow is scored when it is idle for 3 s, active for 15 s, or 1 s after TCP FIN/RST.")
+            max_age = st.slider("Score long flows after (seconds)", 2, 30, 8, 1, key="live_max_age",
+                                on_change=_live_reset,
+                                help="Long-running connections are scored at this age instead of waiting for them to end.")
+            st.caption(f"A flow is scored when idle for 3 s, after {max_age} s active, or 1 s after TCP FIN/RST.")
         guard_on = st.toggle("Model applicability guard", value=True, key="live_guard",
                              help="Routes flows unlike the training data to analysts instead of acting automatically.")
+        persist = st.toggle("Save session and alerts to disk", value=True, key="live_persist", on_change=_live_reset,
+                            help="Writes every decision to reports/live/ and Tier 1 alerts to reports/alerts.jsonl"
+                                 + (" and the configured webhook." if cfg.alerts.webhook_url else "."))
 
         b1, b2 = st.columns(2)
         running = bool(ss.live_running)
@@ -467,7 +481,8 @@ def render_live(cfg: AppConfig, bundles: Dict[str, IDSModelBundle]) -> None:
                     ss.live_session = None
             else:
                 if ss.live_session is None:
-                    ss.live_session = _build_live_session(cfg, bundles, model_name, source, rate, iface, bpf, guard_on)
+                    ss.live_session = _build_live_session(cfg, bundles, model_name, source, rate, iface, bpf,
+                                                          guard_on, persist, max_age)
                 if ss.live_session is not None:
                     ss.live_session.running = True
                     ss.live_session.last_tick = time.time()
@@ -628,8 +643,10 @@ def render_live_panel(sess: LiveSession) -> None:
         },
     )
     a1, a2, a3 = st.columns([2, 1, 1], vertical_alignment="center")
+    saved = (f" · saved to {sess.sink.session_csv.relative_to(PROJECT_ROOT)} "
+             f"({sess.sink.alerts_written:,} alerts sent)" if sess.sink is not None else "")
     a1.caption(f"Showing the latest {len(feed):,} {'flows' if view == 'All flows' else 'alerts'} · "
-               f"session window holds {len(df):,} flows.")
+               f"session window holds {len(df):,} flows{saved}.")
     export = df.drop(columns=["decision"], errors="ignore")
     a2.download_button("Download session", data=export.to_csv(index=False).encode("utf-8"),
                        file_name="live_session.csv", mime="text/csv", icon=":material/download:", width="stretch",
@@ -808,7 +825,7 @@ with tabs[0]:
         labels={"attack_prob": "Attack probability", "reliability": "Evidence reliability"},
     )
     fig.update_traces(marker=dict(size=8, opacity=0.85, line=dict(width=0.6, color="#0A1020")))
-    pc = cfg.policy
+    pc = policy_config_for(bundles[model_name], cfg.policy)
     for x in (pc.prob_low, pc.prob_high):
         fig.add_vline(x=x, line=dict(color=MUTED, width=1, dash="dash"), opacity=0.6)
     for y in (pc.reliability_low, pc.reliability_high):
@@ -1164,7 +1181,7 @@ with tabs[4]:
 # ---------------------------------------------------------------- Methodology
 with tabs[5]:
     st.subheader("How decisions are made", icon=":material/menu_book:")
-    pc = cfg.policy
+    pc = policy_config_for(bundles[model_name], cfg.policy)
 
     def cell(tier: str, note: str = "") -> str:
         m = TIER_META[tier]
@@ -1182,6 +1199,15 @@ with tabs[5]:
     """)
     st.caption("A critical evidence defect always blocks automated escalation (Tier 1) and automated closure (Tier 4): "
                "the system never acts automatically on telemetry it cannot trust.")
+    learned = bundles[model_name].learned_thresholds
+    if learned:
+        st.caption(
+            f"Attack-probability thresholds for **{MODEL_LABELS.get(model_name, model_name)}** were learned from "
+            f"{learned.get('source', 'out-of-fold training predictions')} so that at most "
+            f"{learned['max_benign_auto_escalation']:.1%} of benign flows are auto-escalated and at most "
+            f"{learned['max_attack_auto_close']:.1%} of attacks are auto-closed (achieved on training: "
+            f"{learned['benign_auto_escalation_oof']:.2%} and {learned['attack_auto_close_oof']:.2%})."
+        )
 
     p1, p2 = st.columns([1.3, 1], gap="large")
     with p1:

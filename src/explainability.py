@@ -59,8 +59,35 @@ def _aggregate_to_canonical(matrix: np.ndarray, bundle: IDSModelBundle) -> tuple
     return agg, canon
 
 
+def _occlusion_matrix(bundle: IDSModelBundle, X: np.ndarray) -> tuple[np.ndarray, List[str]]:
+    """Model-agnostic attribution: change in attack probability when each canonical feature's
+    columns are replaced by their typical (median) training value."""
+    mapping = bundle.preprocessor.transformed_to_canonical()
+    canon = list(dict.fromkeys(mapping))
+    ref = bundle.reference if bundle.reference is not None else np.zeros(X.shape[1])
+    base = bundle.predict_proba_matrix(X)
+    out = np.zeros((X.shape[0], len(canon)), dtype=float)
+    for g, feat in enumerate(canon):
+        cols = [j for j, c in enumerate(mapping) if c == feat]
+        Xo = X.copy()
+        Xo[:, cols] = ref[cols]
+        out[:, g] = base - bundle.predict_proba_matrix(Xo)
+    return out, canon
+
+
+def occlusion_global_importance(bundle: IDSModelBundle, X: np.ndarray) -> Dict[str, float]:
+    contrib, canon = _occlusion_matrix(bundle, X)
+    vals = np.abs(contrib).mean(axis=0)
+    total = vals.sum()
+    return {c: float(v / total) if total > 0 else 0.0 for c, v in zip(canon, vals)}
+
+
 def compute_global_feature_importance(bundle: IDSModelBundle) -> pd.DataFrame:
     model = bundle.model
+    stored = bundle.metadata.get("global_importance")
+    if isinstance(stored, dict) and stored:
+        return (pd.DataFrame({"feature": list(stored), "importance": list(stored.values())})
+                .sort_values("importance", ascending=False).reset_index(drop=True))
     if hasattr(model, "feature_importances_"):
         imp = np.asarray(model.feature_importances_, dtype=float)
     elif hasattr(model, "coef_"):
@@ -138,11 +165,14 @@ def explain_batch(
         base = float(np.asarray(model.intercept_).ravel()[0])
         method = "linear_log_odds"
     else:
-        raw = np.zeros_like(X)
+        raw = None
         base = 0.0
-        method = "unsupported"
+        method = "occlusion"
 
-    agg, canon = _aggregate_to_canonical(raw, bundle)
+    if raw is None:
+        agg, canon = _occlusion_matrix(bundle, X)
+    else:
+        agg, canon = _aggregate_to_canonical(raw, bundle)
     probs = np.asarray(probabilities, dtype=float) if probabilities is not None else bundle.predict_attack_proba(df)
     src = df.reset_index(drop=True)
     flow_ids = src["flow_id"].astype(str).tolist() if "flow_id" in src else [f"FLOW-{i:06d}" for i in range(len(src))]

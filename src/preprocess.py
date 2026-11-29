@@ -53,8 +53,10 @@ class FlowPreprocessor:
     """
 
     def __init__(self, data_config: DataConfig, prep_config: PreprocessingConfig) -> None:
-        self.numeric_features: List[str] = list(data_config.numeric_features)
-        self.categorical_features: List[str] = list(data_config.categorical_features)
+        excluded = set(getattr(data_config, "model_excluded_features", ()) or ())
+        self.excluded_features_: List[str] = sorted(excluded)
+        self.numeric_features: List[str] = [f for f in data_config.numeric_features if f not in excluded]
+        self.categorical_features: List[str] = [f for f in data_config.categorical_features if f not in excluded]
         self.prep_config = prep_config
         self.transformer: Optional[ColumnTransformer] = None
         self.numeric_medians_: Optional[pd.Series] = None

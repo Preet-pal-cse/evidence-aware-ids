@@ -19,29 +19,30 @@ This system evaluates raw canonical telemetry **before** imputation via `Evidenc
 
 ```text
 evidence_aware_ids/
-├── config/settings.yaml         # Thresholds, canonical features, corruption profiles, model params
-├── data/
-│   ├── raw/                     # Drop zone for UNSW-NB15 / CICIDS2017 CSVs
-│   └── sample/                  # Auto-generated synthetic canonical flows
-├── models/                      # Saved .joblib model bundles & metadata JSON
-├── reports/                     # Benchmark JSON, PNG charts, pipeline logs, audit CSV/JSON
+├── config/settings.yaml         # Thresholds, features, models, policy targets, alerting, corruption profiles
+├── data/raw/                    # UNSW-NB15 partitions (created by scripts/prepare_unsw.py)
+├── models/                      # Model bundles, metadata (incl. learned thresholds) and applicability guards
+├── reports/                     # Benchmark JSON + charts, audit trail, live session logs, alerts.jsonl
+├── scripts/prepare_unsw.py      # Downloads and verifies the official UNSW-NB15 partitions
 ├── src/
 │   ├── config_loader.py         # Typed YAML configuration parser & validator
 │   ├── schema_mapper.py         # UNSW-NB15, CICIDS2017 & canonical mapper + synthetic generator
-│   ├── preprocess.py            # Leakage-aware splitting, imputation, encoding, scaling
-│   ├── model.py                 # Random Forest & Logistic Regression training/inference
-│   ├── explainability.py        # Global feature importance & local per-flow attributions
+│   ├── preprocess.py            # Leakage-aware imputation, log scaling, encoding; excludes lab-artefact features
+│   ├── model.py                 # RF / gradient boosting / LR training + out-of-fold threshold learning
+│   ├── explainability.py        # Tree-path, linear and model-agnostic occlusion attributions
 │   ├── evidence_checker.py      # Pre-imputation completeness, range, physics & protocol engine
-│   ├── corruption_engine.py     # Controlled synthetic degradation (mild / moderate / severe)
+│   ├── domain_guard.py          # Model applicability (out-of-distribution) guard
+│   ├── corruption_engine.py     # Controlled, schema-aware degradation (mild / moderate / severe)
 │   ├── policy.py                # 4-tier SOC decision matrix & severity scoring
-│   ├── evaluate.py              # Clean vs. Degraded benchmarking + FPR & class-wise metrics
-│   └── audit_logger.py          # CSV & JSON analyst triage audit trail exporter
-├── tests/
-│   ├── test_evidence_checker.py
-│   └── test_policy.py
-├── app.py                       # Multi-tab interactive Streamlit SOC analyst dashboard
-├── main.py                      # End-to-end CLI training & evaluation pipeline
-└── requirements.txt
+│   ├── evaluate.py              # Clean vs. degraded benchmarking, per-category and policy-safety metrics
+│   ├── live_stream.py           # Real-time replay and packet-capture flow streaming
+│   ├── alerting.py              # Live session persistence, SIEM-ready alert JSONL, optional webhook
+│   └── audit_logger.py          # CSV & JSON analyst triage audit trail
+├── tests/                       # 38 tests: evidence rules, policy, thresholds, streaming, alerting, dashboard UI
+├── app.py                       # Streamlit console: batch analysis + live monitoring
+├── live_monitor.py              # Headless real-time monitor (terminal)
+├── main.py                      # End-to-end training & evaluation pipeline
+└── run_dashboard.bat            # One-click dashboard launcher (Windows)
 ```
 
 ## Quickstart
@@ -110,24 +111,57 @@ The models are trained and evaluated on the official UNSW-NB15 partitions
 Recreate the data files with:
 
 ```bash
-python scripts/prepare_unsw.py   # downloads, decodes and writes data/raw/unsw_nb15_{train,test}.csv
+python scripts/prepare_unsw.py   # downloads, verifies and writes data/raw/unsw_nb15_{train,test}.csv
 python main.py                   # trains on the training partition, evaluates on the testing partition
 ```
 
-The script uses the feature-coded mirror at github.com/InitRoot/UNSW_NB15 and decodes its integer-coded
-`proto`/`service`/`state` columns back to their original values. That mirror omits the `attack_cat`
-column, so results are reported as benign vs. attack rather than per attack family.
+The script downloads the original-format partitions (including `attack_cat`, with all 10 categories) from
+github.com/ushukkla/nospammers. It identifies the partitions by row count, because the mirror swaps the file names,
+and checks the columns and category names. It falls back to the feature-coded mirror at
+github.com/InitRoot/UNSW_NB15 (decoded, but without `attack_cat`) if the primary source is unavailable.
 UNSW-NB15 does not provide ports or TCP flag counts in its partitions; these are treated as
 *absent from the schema*, so they are neither penalised by the evidence checker nor corrupted by the simulator.
 To fall back to the synthetic sample, run `python main.py --synthetic`.
 
-## Benchmark — UNSW-NB15 official test set (82,332 flows, moderate degradation)
+## Model design choices
 
-| Model | F1 clean | F1 degraded | ROC-AUC clean | Degraded flows detected | Benign flows auto-escalated (clean) | Attacks auto-closed (clean) |
+* **No lab shortcuts.** TTL values in UNSW-NB15 identify the lab topology (benign ≈ 31, attacks ≈ 254) rather than
+  attacker behaviour. They are excluded from the models (`data.model_excluded_features`) and kept only for evidence
+  checks. Cost on the official test set: −0.4 F1 points for Random Forest.
+* **Three models.** Random Forest (primary), Histogram Gradient Boosting, and Logistic Regression as a linear baseline.
+* **Learned decision thresholds.** For each model, `prob_high` / `prob_low` are learned from 3-fold out-of-fold
+  training predictions so that at most 1% of benign flows are auto-escalated and at most 1% of attacks are
+  auto-closed (`policy.max_benign_auto_escalation`, `policy.max_attack_auto_close`). The final model is then fitted on
+  all training data.
+* **Explanations for every model.** Tree-path decomposition (Random Forest), log-odds (Logistic Regression) and
+  occlusion (gradient boosting).
+
+## Benchmark — UNSW-NB15 official test set (82,332 flows)
+
+| Model | F1 | ROC-AUC | Benign auto-escalated | Attacks auto-closed | F1 (moderate degradation) | Unsafe auto-actions withheld on corrupted flows |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Random Forest | 0.925 | 0.892 | 0.982 | 99.9% | 1.8% | 1.8% |
-| Logistic Regression | 0.846 | 0.823 | 0.942 | 99.9% | 2.0% | 1.7% |
+| **Random Forest** | **0.921** | **0.980** | **1.50%** | **0.86%** | 0.893 | 93.3% |
+| Gradient Boosting | 0.918 | 0.980 | 2.04% | 1.01% | 0.884 | 92.5% |
+| Logistic Regression | 0.805 | 0.900 | 0.61% | 1.25% | 0.758 | 92.4% |
 
-Random Forest's false-positive rate at a 0.5 threshold is 11.4% on the official test set, a known effect
-of the distribution shift between the UNSW-NB15 partitions. The four-tier policy limits *automated* escalation
-of benign traffic to 1.8% by routing uncertain flows to analysts instead.
+The evidence checker flags 99.9% of injected sensor faults. Random Forest detection by attack category: Analysis 100%,
+Worms 100%, Generic 99.7%, Backdoor 99.5%, Reconnaissance 99.0%, DoS 98.1%, Exploits 97.2%, Shellcode 75.4%,
+Fuzzers 65.8%. Benign traffic is correctly classified 87.4% of the time.
+
+The policy targets (≤1% each) are met on training data. On the test set, benign auto-escalation is 1.5%, because the
+official UNSW-NB15 test partition is distributed differently from the training partition.
+
+## Known limitations
+
+* **Single, dated dataset.** Trained and evaluated on UNSW-NB15 (2015) only; there is no cross-dataset validation.
+* **Live capture is a pipeline demonstration, not a validated detector.** On networks other than the UNSW lab, most
+  traffic is out-of-domain, so the guard routes it to analysts. Trustworthy automated verdicts need retraining on
+  labelled traffic from the target network.
+* **Hard categories.** Fuzzers and Shellcode resemble benign traffic at the flow level (66% and 75% detection).
+* **Simulated faults.** Sensor faults are synthetic. The checker's 99.9% detection applies to these fault types;
+  real failures may differ. Plausible-looking falsified data that breaks no rule can still pass the checker, although
+  the applicability guard catches statistically unusual flows.
+* **Scale.** The evidence checker processes about 5,000 flows/s on one CPU core; live replay is tested up to
+  300 flows/s. That suits a lab or small network, not a large enterprise backbone.
+* **Advisory only.** The system recommends actions and writes alerts (CSV, JSONL, optional webhook). It does not
+  block traffic, and it has no user authentication: run it on a trusted machine.

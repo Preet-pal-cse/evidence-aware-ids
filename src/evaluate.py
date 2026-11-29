@@ -125,6 +125,7 @@ def evaluate_condition(
     absent_schema_features: Optional[Iterable[str]] = None,
     explain_top_k: int = 5,
     compute_explanations: bool = True,
+    domain_guard: Optional[Any] = None,
 ) -> Tuple[ConditionEvaluation, np.ndarray, List[EvidenceAssessment], List[PolicyDecision]]:
     df = raw_df.reset_index(drop=True)
     y = np.asarray(y_true).astype(int)
@@ -132,6 +133,10 @@ def evaluate_condition(
         raise ValueError(f"y_true length {len(y)} does not match {len(df)} flows.")
 
     assessments, ev_summary = evidence_checker.assess_batch(df, absent_schema_features=absent_schema_features)
+    if domain_guard is not None:
+        domain_guard.apply(bundle, df, assessments, evidence_checker.t.high_reliability,
+                           evidence_checker.t.low_reliability)
+        ev_summary = EvidenceChecker.summarize(assessments)
     probs = bundle.predict_attack_proba(df)
     explanations = explain_batch(bundle, df, probabilities=probs, top_k=explain_top_k) if compute_explanations else None
     decisions = policy_engine.decide_batch(probs, assessments, explanations=explanations)

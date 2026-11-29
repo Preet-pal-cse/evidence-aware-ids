@@ -46,6 +46,7 @@ class DataConfig:
     sample_size: int = 2500
     test_size: float = 0.25
     stratify: bool = True
+    model_excluded_features: Tuple[str, ...] = ()
 
     @property
     def canonical_features(self) -> List[str]:
@@ -66,6 +67,11 @@ class ModelsConfig:
     primary_model: str = "random_forest"
     random_forest: Dict[str, Any] = field(default_factory=dict)
     logistic_regression: Dict[str, Any] = field(default_factory=dict)
+    hist_gradient_boosting: Dict[str, Any] = field(default_factory=dict)
+    train: Tuple[str, ...] = ("random_forest", "logistic_regression")
+
+    def params_for(self, name: str) -> Dict[str, Any]:
+        return dict(getattr(self, name, {}) or {})
 
 
 @dataclass(frozen=True)
@@ -116,6 +122,9 @@ class PolicyConfig:
     reliability_low: float = 0.55
     critical_override_blocks_auto_escalate: bool = True
     explainability_top_k: int = 5
+    learn_thresholds: bool = False
+    max_benign_auto_escalation: float = 0.01
+    max_attack_auto_close: float = 0.01
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.prob_low < self.prob_high <= 1.0:
@@ -149,6 +158,14 @@ class CorruptionConfig:
 
 
 @dataclass(frozen=True)
+class AlertsConfig:
+    log_dir: Path = Path("reports/live")
+    alerts_jsonl: Path = Path("reports/alerts.jsonl")
+    webhook_url: str = ""
+    min_tier: int = 1
+
+
+@dataclass(frozen=True)
 class AppConfig:
     project: ProjectConfig
     paths: PathsConfig
@@ -158,6 +175,7 @@ class AppConfig:
     evidence_checker: EvidenceCheckerConfig
     policy: PolicyConfig
     corruption: CorruptionConfig
+    alerts: AlertsConfig = field(default_factory=AlertsConfig)
     source_path: Optional[Path] = None
 
 
@@ -208,6 +226,7 @@ def load_config(path: Union[str, Path, None] = None) -> AppConfig:
         sample_size=int(d.get("sample_size", 2500)),
         test_size=float(d.get("test_size", 0.25)),
         stratify=bool(d.get("stratify", True)),
+        model_excluded_features=tuple(d.get("model_excluded_features", ()) or ()),
     )
     if not 0.0 < data.test_size < 1.0:
         raise ValueError("data.test_size must be in (0, 1).")
@@ -221,7 +240,11 @@ def load_config(path: Union[str, Path, None] = None) -> AppConfig:
         primary_model=m.get("primary_model", "random_forest"),
         random_forest=dict(m.get("random_forest", {}) or {}),
         logistic_regression=dict(m.get("logistic_regression", {}) or {}),
+        hist_gradient_boosting=dict(m.get("hist_gradient_boosting", {}) or {}),
+        train=tuple(m.get("train", ("random_forest", "logistic_regression"))),
     )
+    if models.primary_model not in models.train:
+        raise ValueError("models.primary_model must be listed in models.train.")
 
     e = raw.get("evidence_checker", {})
     evidence = EvidenceCheckerConfig(
@@ -255,5 +278,11 @@ def load_config(path: Union[str, Path, None] = None) -> AppConfig:
         evidence_checker=evidence,
         policy=policy,
         corruption=corruption,
+        alerts=AlertsConfig(
+            log_dir=_resolve(base, (raw.get("alerts") or {}).get("log_dir", "reports/live")),
+            alerts_jsonl=_resolve(base, (raw.get("alerts") or {}).get("alerts_jsonl", "reports/alerts.jsonl")),
+            webhook_url=str((raw.get("alerts") or {}).get("webhook_url", "") or ""),
+            min_tier=int((raw.get("alerts") or {}).get("min_tier", 1)),
+        ),
         source_path=cfg_path.resolve(),
     )

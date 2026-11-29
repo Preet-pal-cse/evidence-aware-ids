@@ -27,7 +27,7 @@ from src.evaluate import (
     save_benchmark_report,
 )
 from src.evidence_checker import EvidenceChecker
-from src.model import IDSModelBundle, train_models
+from src.model import IDSModelBundle, policy_config_for, train_models
 from src.policy import DecisionPolicyEngine
 from src.preprocess import DatasetSplit, FlowPreprocessor, split_dataset
 from src.schema_mapper import generate_synthetic_flows, map_to_canonical
@@ -169,7 +169,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
             random_seed=cfg.project.random_seed,
         )
 
-    # 3. Train Random Forest & Logistic Regression
+    # 3. Train the configured models (thresholds learned out-of-fold when enabled)
     preprocessor = FlowPreprocessor(cfg.data, cfg.preprocessing)
     bundles: Dict[str, IDSModelBundle] = train_models(
         train_df=split.train_df,
@@ -177,7 +177,9 @@ def run_pipeline(args: argparse.Namespace) -> int:
         preprocessor=preprocessor,
         models_config=cfg.models,
         random_seed=cfg.project.random_seed,
+        policy_config=cfg.policy,
     )
+    guards: Dict[str, DomainGuard] = {}
     for bundle in bundles.values():
         bundle.metadata["training_dataset"] = data_desc
         bundle.metadata["schema"] = mapped.detected_schema
@@ -185,12 +187,12 @@ def run_pipeline(args: argparse.Namespace) -> int:
         bundle.save(cfg.paths.models_dir)
         guard = DomainGuard.fit(bundle, split.train_df, random_seed=cfg.project.random_seed)
         guard.save(cfg.paths.models_dir)
+        guards[bundle.model_name] = guard
         app_logger.info("Domain guard for %s: %.1f%% of held-out test flows are in-domain.", bundle.model_name,
                         100 * guard.in_domain_rate(guard.distances(bundle, split.test_df.head(5000))))
 
     # 4. Initialize Evidence Checker, Policy Engine, Corruption Engine
     evidence_checker = EvidenceChecker(cfg.evidence_checker)
-    policy_engine = DecisionPolicyEngine(cfg.policy)
     corruption_engine = CorruptionEngine(cfg.corruption, random_seed=cfg.project.random_seed)
     profile_name, _ = corruption_engine.get_profile(args.corruption_profile)
 
@@ -207,6 +209,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
     primary_dec_deg = None
 
     for name, bundle in bundles.items():
+        policy_engine = DecisionPolicyEngine(policy_config_for(bundle, cfg.policy))
         c_eval, _, _, _ = evaluate_condition(
             bundle=bundle,
             raw_df=split.test_df,
@@ -217,6 +220,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
             absent_schema_features=mapped.absent_schema_features,
             explain_top_k=cfg.policy.explainability_top_k,
             compute_explanations=(name == primary_name),
+            domain_guard=guards.get(name),
         )
         d_eval, d_probs, d_ev, d_dec = evaluate_condition(
             bundle=bundle,
@@ -229,6 +233,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
             absent_schema_features=mapped.absent_schema_features,
             explain_top_k=cfg.policy.explainability_top_k,
             compute_explanations=(name == primary_name),
+            domain_guard=guards.get(name),
         )
         clean_evals[name] = c_eval
         degraded_evals[name] = d_eval
@@ -285,7 +290,15 @@ def run_pipeline(args: argparse.Namespace) -> int:
             f"  Corruption Caught by EvidenceChecker: {d.corruption_detection_rate:.1%} | "
             f"Auto-Action Blocked on Corrupted Flows: {d.auto_action_blocked_on_corrupted_rate:.1%}"
         )
+        th = bundles[m_name].learned_thresholds
+        if th:
+            print(f"  Learned thresholds: prob_high={th['prob_high']} prob_low={th['prob_low']}")
+        print(f"  Clean policy safety -> benign auto-escalated={c.unsafe_escalation_rate:.2%} | "
+              f"attacks auto-closed={c.false_assurance_rate:.2%}")
         print("  Degraded Policy Tier Mix:", d.tier_percentages)
+        if c.class_wise and m_name == primary_name:
+            print("  Per-category (clean): " + ", ".join(
+                f"{r['category']}={r['correct_rate']:.1%}" for r in c.class_wise))
     print("=" * 78 + "\n")
     logger.info("Pipeline completed successfully.")
     return 0
