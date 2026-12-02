@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evidence-Aware IDS Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single readable report column (A4-like measure) with numbered sections, wide tables scroll in place. */
+:root {
+  --paper: #F7F9FC;
+  --sheet: #FFFFFF;
+  --ink: #12203A;
+  --ink-2: #44506A;
+  --rule: #D9E0EC;
+  --tint: #EEF2F9;
+  --accent: #1F5BD6;
+  --accent-soft: #E3ECFC;
+  --t1: #C7353B; --t2: #C9711F; --t3: #A8870F; --t4: #23855A;
+  --t1-soft: #FBE7E8; --t2-soft: #FBEEDF; --t3-soft: #F8F1D3; --t4-soft: #E2F3EA;
+  --bar-2: #8BA3CF;
+  --f-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0B1222; --sheet: #101A2E; --ink: #E4E9F3; --ink-2: #A3AFC6; --rule: #25324D; --tint: #16223A;
+    --accent: #7FA8FF; --accent-soft: #1B2B4D;
+    --t1: #F0767B; --t2: #F2A563; --t3: #E4C65A; --t4: #5CCB94;
+    --t1-soft: #3A1E25; --t2-soft: #3A2A1B; --t3-soft: #352F16; --t4-soft: #173326;
+    --bar-2: #4F648F;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0B1222; --sheet: #101A2E; --ink: #E4E9F3; --ink-2: #A3AFC6; --rule: #25324D; --tint: #16223A;
+  --accent: #7FA8FF; --accent-soft: #1B2B4D;
+  --t1: #F0767B; --t2: #F2A563; --t3: #E4C65A; --t4: #5CCB94;
+  --t1-soft: #3A1E25; --t2-soft: #3A2A1B; --t3-soft: #352F16; --t4-soft: #173326;
+  --bar-2: #4F648F;
+  color-scheme: dark;
+}
+
+body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.62; }
+.page { max-width: 880px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: clamp(22px, 5vw, 56px); }
+
+/* Cover */
+.cover { border-bottom: 2px solid var(--ink); padding-bottom: 28px; margin-bottom: 36px; }
+.doc-type { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--f-display); font-weight: 700; font-size: clamp(1.9rem, 4.6vw, 2.7rem); line-height: 1.15; margin: 10px 0 12px; text-wrap: balance; }
+.subtitle { font-size: 1.12rem; color: var(--ink-2); margin: 0 0 24px; max-width: 62ch; }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 28px; margin: 0; }
+.meta div { min-width: 0; }
+.meta dt { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+.meta dd { margin: 2px 0 0; font-weight: 500; }
+
+/* Headings & text */
+h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.5rem; line-height: 1.25; margin: 48px 0 12px; padding-top: 18px; border-top: 1px solid var(--rule); text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; font-weight: 500; color: var(--accent); min-width: 2ch; }
+h3 { font-size: 1.05rem; font-weight: 600; margin: 28px 0 6px; }
+p, li { max-width: 68ch; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 1.3em; margin: 0 0 16px; }
+li { margin-bottom: 6px; }
+strong { font-weight: 600; }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
+code { background: var(--tint); padding: 1px 5px; border-radius: 3px; word-break: break-word; }
+.abstract { background: var(--tint); border-left: 3px solid var(--accent); padding: 18px 22px; border-radius: 0 4px 4px 0; margin-bottom: 10px; }
+.abstract h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.15rem; }
+.abstract p:last-child { margin-bottom: 0; }
+
+/* Key results strip */
+.keyfigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; margin: 22px 0 8px; }
+.keyfigs div { background: var(--sheet); padding: 14px 16px; min-width: 0; }
+.keyfigs .v { font-family: var(--f-display); font-size: 1.7rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.keyfigs .l { font-size: 0.82rem; color: var(--ink-2); margin-top: 4px; line-height: 1.35; }
+
+/* Tables */
+.tbl { overflow-x: auto; margin: 12px 0 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+caption { caption-side: top; text-align: left; font-size: 0.82rem; color: var(--ink-2); padding-bottom: 8px; font-weight: 500; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+thead th { font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; border-bottom: 1.5px solid var(--ink); white-space: nowrap; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+tr.best td { background: var(--accent-soft); }
+.note { font-size: 0.84rem; color: var(--ink-2); margin-top: 4px; }
+
+/* Pipeline */
+.pipeline { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 16px 0 8px; counter-reset: step; }
+.stage { flex: 1 1 130px; min-width: 0; border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; background: var(--sheet); position: relative; }
+.stage b { display: block; font-size: 0.9rem; }
+.stage span { font-size: 0.8rem; color: var(--ink-2); line-height: 1.35; display: block; margin-top: 2px; }
+.stage.key { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Policy matrix */
+.matrix { border-collapse: separate; border-spacing: 5px; font-size: 0.88rem; min-width: 520px; }
+.matrix th { border: 0; text-transform: none; letter-spacing: 0; font-size: 0.8rem; white-space: normal; text-align: center; }
+.matrix th.row { text-align: right; }
+.matrix td { border: 0; border-radius: 4px; text-align: center; font-weight: 600; padding: 12px 8px; }
+.matrix td small { display: block; font-weight: 400; font-size: 0.78rem; }
+.c1 { background: var(--t1-soft); color: var(--t1); } .c2 { background: var(--t2-soft); color: var(--t2); }
+.c3 { background: var(--t3-soft); color: var(--t3); } .c4 { background: var(--t4-soft); color: var(--t4); }
+
+/* Bar charts (widths are the value on a 0–100% scale) */
+.bars { display: grid; gap: 7px; margin: 14px 0 6px; }
+.bar { display: grid; grid-template-columns: minmax(96px, 150px) 1fr 64px; gap: 10px; align-items: center; font-size: 0.88rem; }
+.bar .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .track { height: 14px; background: var(--tint); border-radius: 2px; position: relative; min-width: 0; }
+.bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 2px; }
+.bar .fill.warn { background: var(--t2); }
+.bar .fill.alt { background: var(--bar-2); }
+.bar .val { text-align: right; font-family: var(--f-mono); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.axis { display: grid; grid-template-columns: minmax(96px, 150px) 1fr 64px; gap: 10px; font-family: var(--f-mono); font-size: 0.72rem; color: var(--ink-2); }
+.axis .ticks { display: flex; justify-content: space-between; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--ink-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.pair .fill { height: 50%; }
+.pair .fill.alt { inset: 50% auto 0 0; }
+
+/* Stacked tier bars */
+.stack { display: flex; height: 22px; border-radius: 3px; overflow: hidden; min-width: 0; }
+.stack span { display: block; height: 100%; }
+.s1 { background: var(--t1); } .s2 { background: var(--t2); } .s3 { background: var(--t3); } .s4 { background: var(--t4); }
+.stackrow { display: grid; grid-template-columns: minmax(96px, 150px) 1fr; gap: 10px; align-items: center; font-size: 0.88rem; margin: 8px 0; }
+
+.callout { border: 1px solid var(--rule); border-radius: 4px; padding: 14px 18px; margin: 14px 0; background: var(--tint); }
+.callout p:last-child { margin-bottom: 0; }
+.refs li { font-size: 0.9rem; }
+.footer { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 0.8rem; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+@media (max-width: 520px) {
+  .bar, .axis { grid-template-columns: 92px 1fr 52px; gap: 8px; }
+  .stackrow { grid-template-columns: 92px 1fr; }
+}
+@media print {
+  body { background: #fff; }
+  .page { padding: 0; max-width: none; }
+  .sheet { border: 0; padding: 0; }
+  h2 { break-after: avoid; }
+  table, .bars, .pipeline, .keyfigs { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+
+
+<div class="page">
+<article class="sheet">
+
+<header class="cover">
+  <div class="doc-type">Project report · Machine learning &amp; network security</div>
+  <h1>Evidence-Aware Network Intrusion Detection System</h1>
+  <p class="subtitle">Machine-learning threat detection that checks whether its input telemetry and its own model can be trusted before it recommends an automated response.</p>
+  <dl class="meta">
+    <div><dt>Version</dt><dd>1.0</dd></div>
+    <div><dt>Date</dt><dd>29 November 2026</dd></div>
+    <div><dt>Dataset</dt><dd>UNSW-NB15 (official partitions)</dd></div>
+    <div><dt>Status</dt><dd>Working research prototype</dd></div>
+  </dl>
+</header>
+
+<section class="abstract">
+  <h2>Abstract</h2>
+  <p>Machine-learning intrusion detection systems usually trust their input completely. When network sensors drop fields, overflow counters or report physically impossible values, a conventional detector still produces a confident verdict, which leads to false alarms and to real attacks being closed as benign. This project adds two trust checks in front of the decision. An <strong>evidence checker</strong> validates the raw telemetry of every flow against 21 completeness, range, physics and protocol rules before imputation. A <strong>model applicability guard</strong> detects flows that are unlike the model's training data. A four-tier decision policy combines the attack probability with both checks and permits automated escalation or closure only when the evidence and the model can both be trusted.</p>
+  <p>On the official UNSW-NB15 test set (82,332 flows) the primary Random Forest model reaches an F1 score of 0.921 and a ROC-AUC of 0.980. Only 1.50% of benign flows are auto-escalated and 0.86% of attacks are auto-closed. When 34.8% of the test flows were deliberately corrupted, the evidence checker flagged 99.9% of the corrupted flows, and automated action was withheld on 93.3% of them. The system runs both as a batch-analysis console and as a real-time monitor that streams flows from a dataset replay or from live packet capture.</p>
+</section>
+
+<div class="keyfigs" role="list">
+  <div role="listitem"><div class="v">0.921</div><div class="l">F1 score, official test set (Random Forest)</div></div>
+  <div role="listitem"><div class="v">0.980</div><div class="l">ROC-AUC, official test set</div></div>
+  <div role="listitem"><div class="v">99.9%</div><div class="l">Corrupted flows flagged before inference</div></div>
+  <div role="listitem"><div class="v">0.86%</div><div class="l">Attacks auto-closed as benign</div></div>
+  <div role="listitem"><div class="v">38 / 38</div><div class="l">Automated tests passing</div></div>
+</div>
+
+<h2><span class="num">1</span>Problem statement</h2>
+<p>A security operations centre (SOC) relies on automated detectors to escalate threats and to close the large volume of harmless traffic. Both actions assume that the detector's input is accurate. In practice, flow telemetry is degraded by packet loss at the sensor, counter overflow, clock problems, mis-configured exporters and deliberate tampering. Standard pipelines hide these problems: missing values are silently replaced with medians and impossible values are scaled like any other number, so the model's confidence does not reflect the quality of its input.</p>
+<p>A second, less visible problem is <strong>model applicability</strong>. A detector trained on one network can be confidently wrong on another, because the patterns it learned may be specific to the environment where its training data was recorded.</p>
+<p>The project addresses one question: <em>when can an automated intrusion-detection verdict be trusted enough to act on without a human?</em></p>
+
+<h2><span class="num">2</span>Objectives</h2>
+<ol>
+  <li>Detect malicious network flows with a supervised machine-learning model trained on a recognised public benchmark.</li>
+  <li>Assess the reliability of each flow's raw telemetry before imputation, and explain every defect found.</li>
+  <li>Detect flows for which the model itself is not applicable (out-of-distribution traffic).</li>
+  <li>Combine attack probability, evidence reliability and model applicability into a transparent four-tier response policy that never acts automatically on untrusted input.</li>
+  <li>Quantify robustness by comparing clean telemetry with deliberately degraded telemetry.</li>
+  <li>Operate in real time on streamed or live-captured traffic, with persistent logs and alert output.</li>
+  <li>Provide an analyst console with per-flow explanations and a complete audit trail.</li>
+</ol>
+
+<h2><span class="num">3</span>System architecture</h2>
+<p>Every flow, whether it comes from a file, a replayed stream or a live capture, passes through the same pipeline in this order.</p>
+<div class="pipeline" aria-label="Processing pipeline">
+  <div class="stage"><b>Flow source</b><span>CSV upload, UNSW-NB15 replay or live packet capture</span></div>
+  <div class="stage"><b>Schema mapping</b><span>UNSW-NB15, CICIDS2017 or canonical columns → 19 canonical features</span></div>
+  <div class="stage key"><b>Evidence checker</b><span>21 rules on raw values, before imputation</span></div>
+  <div class="stage key"><b>Applicability guard</b><span>Distance to training data in model feature space</span></div>
+  <div class="stage"><b>Detection model</b><span>Random Forest, Gradient Boosting or Logistic Regression</span></div>
+  <div class="stage"><b>Decision policy</b><span>Four tiers with learned thresholds and severity score</span></div>
+  <div class="stage"><b>Output</b><span>Console, explanations, audit trail, alert feed</span></div>
+</div>
+<p class="note">Highlighted stages are the project's contribution beyond a conventional ML detector.</p>
+
+<div class="tbl"><table>
+  <caption>Table 1. Software components</caption>
+  <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td><code>schema_mapper</code></td><td>Detects the input schema, maps it to canonical features and records which features the source cannot provide</td></tr>
+    <tr><td><code>evidence_checker</code></td><td>Pre-imputation completeness, range, physics and protocol rules; reliability score in [0, 1]</td></tr>
+    <tr><td><code>domain_guard</code></td><td>Model applicability (out-of-distribution) check</td></tr>
+    <tr><td><code>preprocess</code>, <code>model</code></td><td>Leakage-free preprocessing, training of three models, out-of-fold threshold learning</td></tr>
+    <tr><td><code>policy</code></td><td>Four-tier decision matrix, severity score, rationale text</td></tr>
+    <tr><td><code>explainability</code></td><td>Global importance and per-flow feature attributions</td></tr>
+    <tr><td><code>corruption_engine</code>, <code>evaluate</code></td><td>Controlled telemetry degradation and clean-versus-degraded benchmarking</td></tr>
+    <tr><td><code>live_stream</code>, <code>alerting</code></td><td>Real-time replay and packet capture; session logs, JSON-lines alerts, optional webhook</td></tr>
+    <tr><td><code>audit_logger</code></td><td>CSV/JSON audit trail of automated decisions and analyst dispositions</td></tr>
+  </tbody>
+</table></div>
+<p>The system is written in Python 3 with scikit-learn, pandas, Streamlit, Plotly and scapy. All thresholds, features, model parameters, policy targets and corruption profiles are set in one configuration file, <code>config/settings.yaml</code>.</p>
+
+<h2><span class="num">4</span>Dataset</h2>
+<p>The models are trained and evaluated on <strong>UNSW-NB15</strong> (Moustafa &amp; Slay, 2015), a widely used intrusion-detection benchmark created at the Australian Centre for Cyber Security. The official training and testing partitions are used without modification, so the results are comparable with published work. The training and test partitions are kept strictly separate; the test set is never used for training, threshold learning or calibration.</p>
+<div class="tbl"><table>
+  <caption>Table 2. Official UNSW-NB15 partitions</caption>
+  <thead><tr><th>Partition</th><th class="n">Flows</th><th class="n">Benign</th><th class="n">Attack</th><th class="n">Attack categories</th></tr></thead>
+  <tbody>
+    <tr><td>Training</td><td class="n">175,341</td><td class="n">56,000</td><td class="n">119,341</td><td class="n">9</td></tr>
+    <tr><td>Testing</td><td class="n">82,332</td><td class="n">37,000</td><td class="n">45,332</td><td class="n">9</td></tr>
+  </tbody>
+</table></div>
+<p>The test set contains Generic (18,871), Exploits (11,132), Fuzzers (6,062), DoS (4,089), Reconnaissance (3,496), Analysis (677), Backdoor (583), Shellcode (378) and Worms (44) attacks. A preparation script downloads the partitions, identifies them by row count, and verifies their columns and category names before use.</p>
+<div class="callout">
+  <p><strong>Excluded lab artefact.</strong> In UNSW-NB15 the IP time-to-live (TTL) almost identifies the label: benign flows mostly carry TTL 31 and attack flows TTL 254, a consequence of the lab's network layout rather than of attacker behaviour. Real hosts use TTL 64 or 128. TTL is therefore withheld from the models and used only by the evidence checker. This costs 0.4 F1 points (0.925 with TTL, 0.921 without) and removes a shortcut that would not hold on any other network.</p>
+</div>
+
+<h2><span class="num">5</span>Methodology</h2>
+
+<h3>5.1 Evidence checker</h3>
+<p>The checker examines the raw value of every canonical feature before any imputation or scaling. Each rule that fires records a finding with a rule ID, a severity, a penalty and a plain-language message. The reliability score is one minus the sum of penalties, bounded to [0, 1]. Features that the source schema does not provide at all (for example TCP flag counts, which UNSW-NB15 does not include) are marked <em>absent</em> and are never penalised.</p>
+<div class="tbl"><table>
+  <caption>Table 3. Evidence rule families</caption>
+  <thead><tr><th>Family</th><th class="n">Rules</th><th>Examples of what is checked</th></tr></thead>
+  <tbody>
+    <tr><td>Completeness</td><td class="n">5</td><td>Missing critical or optional fields, Inf values, elevated or severe overall missingness</td></tr>
+    <tr><td>Range</td><td class="n">6</td><td>Negative counters, ports outside 0–65535, TTL outside 0–255, rates above a 100 Gbps link ceiling</td></tr>
+    <tr><td>Physics</td><td class="n">5</td><td>Bytes without packets, packets without bytes, byte and packet rates inconsistent with totals ÷ duration, mean packet size inconsistent with bytes ÷ packets</td></tr>
+    <tr><td>Protocol</td><td class="n">5</td><td>Unknown protocol, TCP flags on UDP/ICMP flows, ICMP flows carrying ports, service incompatible with protocol, flag counts above packet count</td></tr>
+  </tbody>
+</table></div>
+
+<h3>5.2 Detection models</h3>
+<p>Three supervised classifiers are trained on the same leakage-free preprocessing: median imputation, a signed log transform for heavy-tailed byte and packet counts, robust scaling and one-hot encoding of protocol, service and connection state. The preprocessor is fitted on training data only.</p>
+<ul>
+  <li><strong>Random Forest</strong> (primary): 200 trees, maximum depth 16, class-balanced.</li>
+  <li><strong>Histogram Gradient Boosting</strong>: 400 iterations, 63 leaves per tree, class-balanced.</li>
+  <li><strong>Logistic Regression</strong>: linear baseline, class-balanced.</li>
+</ul>
+<p>Every verdict is explained. Random Forest uses tree-path decomposition (the change in attack probability at each split, credited to the split feature), Logistic Regression uses exact log-odds contributions, and Gradient Boosting uses occlusion (the change in probability when a feature is replaced by its typical value).</p>
+
+<h3>5.3 Model applicability guard</h3>
+<p>The guard measures the mean distance from a flow to its five nearest training flows in the model's own feature space. The alarm threshold is the 99th percentile of that distance for held-out training flows. A flow beyond the threshold receives a critical <code>MODEL_OUT_OF_DOMAIN</code> finding, and the policy therefore routes it to an analyst. On the official test set 97.4% of flows are in-domain. On live traffic captured from an ordinary laptop only 8.1% were in-domain, which confirms that a model trained on the 2015 lab network should not act automatically on other networks.</p>
+
+<h3>5.4 Decision policy</h3>
+<p>Each flow is placed in one of four response tiers from its attack probability <em>p</em> and its evidence reliability <em>r</em>. Any critical finding, including an out-of-domain finding, blocks both automated outcomes.</p>
+<div class="tbl"><table class="matrix" aria-label="Decision policy matrix">
+  <thead><tr><th></th><th>r ≥ 0.80, no critical finding</th><th>0.55 ≤ r &lt; 0.80</th><th>r &lt; 0.55 or critical finding</th></tr></thead>
+  <tbody>
+    <tr><th class="row">p ≥ prob_high</th><td class="c1">Tier 1<small>Auto-escalate</small></td><td class="c2">Tier 2<small>Manual triage</small></td><td class="c2">Tier 2<small>Manual triage</small></td></tr>
+    <tr><th class="row">prob_low ≤ p &lt; prob_high</th><td class="c2">Tier 2<small>Manual triage</small></td><td class="c3">Tier 3<small>Monitor &amp; enrich</small></td><td class="c3">Tier 3<small>Monitor &amp; enrich</small></td></tr>
+    <tr><th class="row">p &lt; prob_low</th><td class="c4">Tier 4<small>Benign close</small></td><td class="c4">Tier 4<small>Benign close</small></td><td class="c3">Tier 3<small>Monitor &amp; enrich</small></td></tr>
+  </tbody>
+</table></div>
+<p>Tier 1 and Tier 4 are the only automated outcomes. Each decision also carries a severity score whose range is fixed per tier (Tier 1: 85–100, Tier 2: 60–85, Tier 3: 25–60, Tier 4: 0–20), so the analyst queue can be sorted without tiers overlapping.</p>
+
+<h3>5.5 Learned decision thresholds</h3>
+<p>Instead of setting <em>prob_high</em> and <em>prob_low</em> by hand, they are learned for each model from 3-fold out-of-fold predictions on the training data. The targets are that at most 1% of benign flows are auto-escalated and at most 1% of attacks are auto-closed. The final model is then trained on all training data. For Random Forest the learned values are <span class="mono">prob_high = 0.7497</span> and <span class="mono">prob_low = 0.3022</span>, which meet both targets on the training data (1.00% and 0.998%) while leaving 14.4% of flows in the analyst band.</p>
+
+<h3>5.6 Robustness evaluation</h3>
+<p>To measure behaviour on degraded telemetry, a corruption engine injects controlled sensor faults into a copy of the test set. The "moderate" profile used for the results corrupts 28,629 of 82,332 flows (34.8%) with missing fields (10,881), out-of-range values (8,200), physics violations (8,294) and protocol inconsistencies (8,370). The engine never corrupts fields that the dataset does not provide, because a fault in telemetry a sensor never emits is not meaningful.</p>
+
+<h2><span class="num">6</span>Real-time monitoring</h2>
+<p>The same pipeline runs continuously, in the dashboard's Live monitoring mode or from the command line (<code>live_monitor.py</code>).</p>
+<ul>
+  <li><strong>Dataset replay</strong> streams the held-out test set at 5–500 flows per second. Sensor faults and attack bursts can be injected while it runs, and every verdict is compared with ground truth.</li>
+  <li><strong>Live capture</strong> reads packets from a network interface (Npcap with scapy), assembles them into bidirectional flows, and scores each flow when it has been idle for 3 seconds, after a configurable maximum age (default 8 seconds), or 1 second after a TCP FIN or RST.</li>
+  <li><strong>Persistence and alerting:</strong> every live decision is appended to a per-session CSV, Tier 1 alerts are written as JSON lines that SIEM tools can ingest, and alerts can optionally be posted to a webhook.</li>
+</ul>
+<p>In testing, replay sustained about 330 flows per second on a laptop, and the evidence checker alone processes about 5,200 flows per second on one CPU core. A live capture session on a laptop assembled 6,916 packets into 44 scored flows; 89% were routed to analysts as out-of-domain.</p>
+
+<h2><span class="num">7</span>Analyst console</h2>
+<p>A web dashboard presents the system to SOC analysts and decision-makers.</p>
+<div class="tbl"><table>
+  <caption>Table 4. Console views</caption>
+  <thead><tr><th>View</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td>Executive overview</td><td>Key figures, a written summary, tier mix, decision-space chart and evidence-defect breakdown</td></tr>
+    <tr><td>Triage queue</td><td>Flows ranked by severity, with tier filters, search and CSV export</td></tr>
+    <tr><td>Flow investigation</td><td>Verdict and rationale, reliability waterfall, rule findings, feature attributions, raw telemetry and the analyst disposition form</td></tr>
+    <tr><td>Model assurance</td><td>Clean versus degraded metrics, confusion matrices, policy-safety indicators, per-category behaviour</td></tr>
+    <tr><td>Audit trail</td><td>Every automated decision and analyst disposition, downloadable as CSV or JSON</td></tr>
+    <tr><td>Methodology</td><td>Decision matrix, learned thresholds, pipeline description and the full rule catalogue</td></tr>
+    <tr><td>Live monitoring</td><td>Real-time key figures, per-second tier timeline, alert feed, session download and audit logging</td></tr>
+  </tbody>
+</table></div>
+
+<h2><span class="num">8</span>Results</h2>
+<p>All results are measured on the official UNSW-NB15 test set of 82,332 flows, which was never used for training or threshold learning.</p>
+
+<h3>8.1 Detection performance</h3>
+<div class="tbl"><table>
+  <caption>Table 5. Detection on clean telemetry (decision threshold 0.5)</caption>
+  <thead><tr><th>Model</th><th class="n">Accuracy</th><th class="n">Precision</th><th class="n">Recall</th><th class="n">F1</th><th class="n">False-positive rate</th><th class="n">ROC-AUC</th></tr></thead>
+  <tbody>
+    <tr class="best"><td><strong>Random Forest</strong></td><td class="n">0.911</td><td class="n">0.902</td><td class="n">0.942</td><td class="n"><strong>0.921</strong></td><td class="n">0.126</td><td class="n">0.980</td></tr>
+    <tr><td>Gradient Boosting</td><td class="n">0.908</td><td class="n">0.899</td><td class="n">0.938</td><td class="n">0.918</td><td class="n">0.129</td><td class="n">0.980</td></tr>
+    <tr><td>Logistic Regression</td><td class="n">0.770</td><td class="n">0.757</td><td class="n">0.859</td><td class="n">0.805</td><td class="n">0.338</td><td class="n">0.900</td></tr>
+  </tbody>
+</table></div>
+<p>Random Forest is the primary model. Gradient Boosting performs almost identically; Logistic Regression, which cannot model the non-linear structure of the data, serves as a baseline. The Random Forest confusion matrix on the test set is 42,691 true positives, 32,343 true negatives, 4,657 false positives and 2,641 false negatives.</p>
+
+<h3>8.2 Detection by attack category</h3>
+<p>Share of flows in each category that Random Forest classifies correctly. For the Normal row, this is the share of benign flows correctly classified as benign.</p>
+<div class="bars" role="img" aria-label="Detection rate by attack category, Random Forest">
+  <div class="bar"><span class="lbl">Analysis</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="val">100.0%</span></div>
+  <div class="bar"><span class="lbl">Worms</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="val">100.0%</span></div>
+  <div class="bar"><span class="lbl">Generic</span><span class="track"><span class="fill" style="width:99.74%"></span></span><span class="val">99.7%</span></div>
+  <div class="bar"><span class="lbl">Backdoor</span><span class="track"><span class="fill" style="width:99.49%"></span></span><span class="val">99.5%</span></div>
+  <div class="bar"><span class="lbl">Reconnaissance</span><span class="track"><span class="fill" style="width:98.97%"></span></span><span class="val">99.0%</span></div>
+  <div class="bar"><span class="lbl">DoS</span><span class="track"><span class="fill" style="width:98.12%"></span></span><span class="val">98.1%</span></div>
+  <div class="bar"><span class="lbl">Exploits</span><span class="track"><span class="fill" style="width:97.24%"></span></span><span class="val">97.2%</span></div>
+  <div class="bar"><span class="lbl">Normal (benign)</span><span class="track"><span class="fill alt" style="width:87.41%"></span></span><span class="val">87.4%</span></div>
+  <div class="bar"><span class="lbl">Shellcode</span><span class="track"><span class="fill warn" style="width:75.40%"></span></span><span class="val">75.4%</span></div>
+  <div class="bar"><span class="lbl">Fuzzers</span><span class="track"><span class="fill warn" style="width:65.75%"></span></span><span class="val">65.8%</span></div>
+  <div class="axis"><span></span><span class="ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></span><span></span></div>
+</div>
+<p>Seven of the nine attack categories are detected at 97% or better. Fuzzers and Shellcode are the hardest, because at the level of flow statistics they resemble ordinary traffic.</p>
+
+<h3>8.3 Robustness to degraded telemetry</h3>
+<div class="tbl"><table>
+  <caption>Table 6. Clean versus degraded telemetry (moderate profile, 34.8% of flows corrupted)</caption>
+  <thead><tr><th>Model</th><th class="n">F1 clean</th><th class="n">F1 degraded</th><th class="n">ROC-AUC clean</th><th class="n">ROC-AUC degraded</th><th class="n">Corrupted flows flagged</th><th class="n">Automated action withheld</th></tr></thead>
+  <tbody>
+    <tr class="best"><td><strong>Random Forest</strong></td><td class="n">0.921</td><td class="n">0.893</td><td class="n">0.980</td><td class="n">0.966</td><td class="n">99.9%</td><td class="n">93.3%</td></tr>
+    <tr><td>Gradient Boosting</td><td class="n">0.918</td><td class="n">0.884</td><td class="n">0.980</td><td class="n">0.956</td><td class="n">99.9%</td><td class="n">92.5%</td></tr>
+    <tr><td>Logistic Regression</td><td class="n">0.805</td><td class="n">0.758</td><td class="n">0.900</td><td class="n">0.775</td><td class="n">99.9%</td><td class="n">92.4%</td></tr>
+  </tbody>
+</table></div>
+<p>Corruption lowers Random Forest's F1 by only 0.028. The evidence checker flags 99.9% of the corrupted flows before the model sees them, and the policy withholds automated action on 93.3% of them. The remainder are corrupted flows whose defects are minor enough that the evidence still meets the reliability bar. The shift in Random Forest decisions shows the policy reacting to degraded evidence:</p>
+<div aria-label="Random Forest tier mix, clean versus degraded">
+  <div class="stackrow"><span>Clean</span><span class="stack" role="img" aria-label="Tier 1 47.6%, Tier 2 23.2%, Tier 3 1.2%, Tier 4 28.0%"><span class="s1" style="width:47.59%"></span><span class="s2" style="width:23.22%"></span><span class="s3" style="width:1.17%"></span><span class="s4" style="width:28.03%"></span></span></div>
+  <div class="stackrow"><span>Degraded</span><span class="stack" role="img" aria-label="Tier 1 32.2%, Tier 2 29.8%, Tier 3 18.7%, Tier 4 19.4%"><span class="s1" style="width:32.15%"></span><span class="s2" style="width:29.76%"></span><span class="s3" style="width:18.65%"></span><span class="s4" style="width:19.44%"></span></span></div>
+  <div class="legend"><span><i class="s1"></i>Tier 1 auto-escalate (47.6% → 32.2%)</span><span><i class="s2"></i>Tier 2 triage (23.2% → 29.8%)</span><span><i class="s3"></i>Tier 3 monitor (1.2% → 18.7%)</span><span><i class="s4"></i>Tier 4 close (28.0% → 19.4%)</span></div>
+</div>
+
+<h3>8.4 Safety of automated decisions</h3>
+<p>The two errors that matter most for an automated system are auto-escalating harmless traffic and auto-closing a real attack.</p>
+<div class="tbl"><table>
+  <caption>Table 7. Automated-decision error rates</caption>
+  <thead><tr><th>Model</th><th class="n">Benign auto-escalated (clean)</th><th class="n">Attacks auto-closed (clean)</th><th class="n">Benign auto-escalated (degraded)</th><th class="n">Attacks auto-closed (degraded)</th></tr></thead>
+  <tbody>
+    <tr class="best"><td><strong>Random Forest</strong></td><td class="n">1.50%</td><td class="n">0.86%</td><td class="n">1.03%</td><td class="n">0.59%</td></tr>
+    <tr><td>Gradient Boosting</td><td class="n">2.04%</td><td class="n">1.01%</td><td class="n">1.44%</td><td class="n">0.77%</td></tr>
+    <tr><td>Logistic Regression</td><td class="n">0.61%</td><td class="n">1.25%</td><td class="n">0.59%</td><td class="n">2.03%</td></tr>
+  </tbody>
+</table></div>
+<p>At a plain 0.5 threshold, Random Forest misclassifies 12.6% of benign test flows. The policy turns most of these into analyst work instead of automated actions, so only 1.50% are escalated automatically. Under degradation both error rates fall further, because unreliable evidence moves flows from the automated tiers to the analyst tiers.</p>
+
+<div class="tbl"><table>
+  <caption>Table 8. Effect of the improvements in this version (Random Forest, official test set)</caption>
+  <thead><tr><th>Measure</th><th class="n">Earlier version</th><th class="n">This version</th></tr></thead>
+  <tbody>
+    <tr><td>Uses TTL lab artefact</td><td class="n">Yes</td><td class="n">No</td></tr>
+    <tr><td>Decision thresholds</td><td class="n">Fixed (0.75 / 0.35)</td><td class="n">Learned (0.750 / 0.302)</td></tr>
+    <tr><td>Benign flows auto-escalated</td><td class="n">1.8%</td><td class="n">1.50%</td></tr>
+    <tr><td>Attacks auto-closed</td><td class="n">1.8%</td><td class="n">0.86%</td></tr>
+    <tr><td>Automated action withheld on corrupted flows</td><td class="n">74.9%</td><td class="n">93.3%</td></tr>
+    <tr><td>Per-category reporting</td><td class="n">No</td><td class="n">All 10 categories</td></tr>
+  </tbody>
+</table></div>
+
+<h3>8.5 What the model relies on</h3>
+<p>Global feature importance for Random Forest, as a share of total importance (top eight features).</p>
+<div class="bars" role="img" aria-label="Random Forest global feature importance">
+  <div class="bar"><span class="lbl">packets_per_sec</span><span class="track"><span class="fill" style="width:76.75%"></span></span><span class="val">15.4%</span></div>
+  <div class="bar"><span class="lbl">bytes_per_sec</span><span class="track"><span class="fill" style="width:67.70%"></span></span><span class="val">13.5%</span></div>
+  <div class="bar"><span class="lbl">src_bytes</span><span class="track"><span class="fill" style="width:53.45%"></span></span><span class="val">10.7%</span></div>
+  <div class="bar"><span class="lbl">state</span><span class="track"><span class="fill" style="width:53.40%"></span></span><span class="val">10.7%</span></div>
+  <div class="bar"><span class="lbl">duration</span><span class="track"><span class="fill" style="width:50.95%"></span></span><span class="val">10.2%</span></div>
+  <div class="bar"><span class="lbl">dst_bytes</span><span class="track"><span class="fill" style="width:49.15%"></span></span><span class="val">9.8%</span></div>
+  <div class="bar"><span class="lbl">mean_packet_size</span><span class="track"><span class="fill" style="width:43.00%"></span></span><span class="val">8.6%</span></div>
+  <div class="bar"><span class="lbl">dst_packets</span><span class="track"><span class="fill" style="width:36.90%"></span></span><span class="val">7.4%</span></div>
+  <div class="axis"><span></span><span class="ticks"><span>0%</span><span>5%</span><span>10%</span><span>15%</span><span>20%</span></span><span></span></div>
+</div>
+<p>With TTL removed, the model relies on traffic rates, volumes, duration and connection state, which describe the behaviour of a flow rather than the layout of the network it was recorded on.</p>
+
+<h2><span class="num">9</span>Testing and validation</h2>
+<p>The project has 38 automated tests, all passing.</p>
+<div class="tbl"><table>
+  <caption>Table 9. Automated test coverage</caption>
+  <thead><tr><th>Area</th><th class="n">Tests</th><th>What is verified</th></tr></thead>
+  <tbody>
+    <tr><td>Evidence checker</td><td class="n">11</td><td>Every rule family, absent-feature handling, empty input</td></tr>
+    <tr><td>Decision policy</td><td class="n">10</td><td>All four tiers, critical-finding override, severity ordering, input validation</td></tr>
+    <tr><td>Real-time streaming</td><td class="n">7</td><td>Packet-to-flow assembly, replay rate, fault injection, attack bursts, pause</td></tr>
+    <tr><td>Thresholds, models, alerts</td><td class="n">7</td><td>Threshold budgets honoured, all models train and explain, alert files written correctly</td></tr>
+    <tr><td>Dashboard</td><td class="n">3</td><td>All views render, every model selectable, live replay streams flows</td></tr>
+  </tbody>
+</table></div>
+<p>The tests found two defects that were then fixed: threshold rounding could exceed the 1% budget by 0.02 percentage points, and missing values were written to alert files as <code>NaN</code>, which is not valid JSON.</p>
+
+<h2><span class="num">10</span>Limitations</h2>
+<ul>
+  <li><strong>Single, dated dataset.</strong> The models are trained and evaluated on UNSW-NB15 (2015) only, with no cross-dataset validation.</li>
+  <li><strong>Live capture is a demonstration of the pipeline, not a validated detector.</strong> On networks other than the UNSW lab most traffic is out-of-domain and is routed to analysts. Reliable automated verdicts on a new network require retraining with labelled traffic from that network.</li>
+  <li><strong>Hard categories.</strong> Fuzzers (65.8%) and Shellcode (75.4%) are detected less reliably than other attacks.</li>
+  <li><strong>Distribution shift.</strong> The 1% target for benign auto-escalation is met on training data; on the official test set it is 1.50%, because the test partition is distributed differently.</li>
+  <li><strong>Synthetic faults.</strong> The 99.9% fault-detection rate applies to the fault types the corruption engine generates. Real sensor failures may differ, and falsified data that is plausible enough to break no rule can pass the checker unless it is also statistically unusual.</li>
+  <li><strong>Scale.</strong> Throughput of about 5,000 flows per second per core suits a laboratory or a small network, not a large enterprise backbone.</li>
+  <li><strong>Advisory system.</strong> The system recommends actions and raises alerts. It does not block traffic and has no user authentication, so it should run on a trusted machine.</li>
+</ul>
+
+<h2><span class="num">11</span>Future work</h2>
+<ol>
+  <li>Validate on additional datasets (CICIDS2017, CSE-CIC-IDS2018) and on labelled traffic from the target network.</li>
+  <li>Add a local-baseline learning mode so that the applicability guard and the models adapt to a new network.</li>
+  <li>Improve detection of Fuzzers and Shellcode with payload-level or sequence features.</li>
+  <li>Parallelise the evidence checker for higher throughput, and integrate with a SIEM and a firewall for response.</li>
+  <li>Add single sign-on authentication and role-based access for multi-analyst deployment.</li>
+</ol>
+
+<h2><span class="num">12</span>Conclusion</h2>
+<p>The project shows that an intrusion-detection system can be made substantially safer by checking whether its evidence and its model deserve trust before acting. On the official UNSW-NB15 benchmark the system detects attacks with an F1 score of 0.921 and a ROC-AUC of 0.980. Its policy keeps automated errors to 1.50% of benign flows and 0.86% of attacks. It flags 99.9% of corrupted telemetry and withholds automated action on 93.3% of corrupted flows. The same design recognises when it is outside the conditions it was trained for and hands those flows to a person. That property matters more for operational use than a further gain in raw accuracy. The system is a working prototype for decision support, with a clear path to deployment through validation on the target network.</p>
+
+<h2><span class="num">A</span>Running the system</h2>
+<div class="tbl"><table>
+  <caption>Table 10. Commands (from the project folder)</caption>
+  <thead><tr><th>Task</th><th>Command</th></tr></thead>
+  <tbody>
+    <tr><td>Download and verify the dataset</td><td><code>python scripts/prepare_unsw.py</code></td></tr>
+    <tr><td>Train, evaluate and write reports (about 5 minutes)</td><td><code>python main.py</code></td></tr>
+    <tr><td>Open the analyst console</td><td><code>streamlit run app.py</code> or double-click <code>run_dashboard.bat</code></td></tr>
+    <tr><td>Real-time monitor, dataset replay</td><td><code>python live_monitor.py --rate 100 --faults moderate</code></td></tr>
+    <tr><td>Real-time monitor, live capture</td><td><code>python live_monitor.py --source capture</code></td></tr>
+    <tr><td>Run the automated tests</td><td><code>pytest</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2><span class="num">R</span>References</h2>
+<ol class="refs">
+  <li>N. Moustafa and J. Slay, "UNSW-NB15: a comprehensive data set for network intrusion detection systems (UNSW-NB15 network data set)," <em>Military Communications and Information Systems Conference (MilCIS)</em>, IEEE, 2015.</li>
+  <li>N. Moustafa and J. Slay, "The evaluation of Network Anomaly Detection Systems: Statistical analysis of the UNSW-NB15 data set and the comparison with the KDD99 data set," <em>Information Security Journal: A Global Perspective</em>, 2016.</li>
+  <li>UNSW Canberra, "The UNSW-NB15 Dataset," research.unsw.edu.au/projects/unsw-nb15-dataset.</li>
+  <li>F. Pedregosa et al., "Scikit-learn: Machine Learning in Python," <em>Journal of Machine Learning Research</em>, 12, 2011.</li>
+  <li>L. Breiman, "Random Forests," <em>Machine Learning</em>, 45(1), 2001.</li>
+  <li>A. Saabas, "Interpreting random forests" (tree-path decomposition of predictions), 2014.</li>
+</ol>
+
+<div class="footer">
+  <span>Evidence-Aware Network Intrusion Detection System · Project report v1.0</span>
+  <span>All results: official UNSW-NB15 test partition, 82,332 flows</span>
+</div>
+
+</article>
+</div>
+
+</body>
+</html>

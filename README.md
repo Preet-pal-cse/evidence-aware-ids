@@ -11,7 +11,7 @@
 ![Tests](https://img.shields.io/badge/tests-38%20passing-23855A)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-[Key results](#key-results) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Real-time monitoring](#real-time-monitoring) · [Documentation](#documentation) · [Limitations](#limitations) · [License](#license)
+**[Live project site](https://evidence-aware-ids.vercel.app)** · [Key results](#key-results) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Real-time monitoring](#real-time-monitoring) · [Documentation](#documentation) · [Limitations](#limitations) · [License](#license)
 
 ![Security Operations Console](docs/images/dashboard_overview.png)
 
