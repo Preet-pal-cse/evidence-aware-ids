@@ -179,6 +179,7 @@ footer a { color: #fff; }
       <a href="#console">Console</a>
       <a href="#limits">Limitations</a>
       <a href="#downloads">Downloads</a>
+      <a class="btn btn-ghost" href="/app">Live console</a>
       <a class="btn btn-primary" href="https://github.com/Preet-pal-cse/evidence-aware-ids" rel="noopener">GitHub</a>
     </nav>
   </div>
@@ -192,15 +193,15 @@ footer a { color: #fff; }
     <h1>An intrusion detector that checks its evidence before it acts</h1>
     <p class="lead">Most ML detectors trust their input blindly. This system validates every flow's raw telemetry and its own model's applicability first, and only automates a response when both can be trusted. Everything else goes to an analyst.</p>
     <div class="cta">
-      <a class="btn btn-primary" href="/report/">Read the project report</a>
-      <a class="btn btn-ghost" href="#console">See the analyst console</a>
+      <a class="btn btn-primary" href="/app">Open the live console</a>
+      <a class="btn btn-ghost" href="/report/">Read the project report</a>
     </div>
     <div class="stats" role="list">
       <div class="stat" role="listitem"><b>0.921</b><span>F1 score on the official UNSW-NB15 test set</span></div>
       <div class="stat" role="listitem"><b>0.980</b><span>ROC-AUC, Random Forest</span></div>
       <div class="stat" role="listitem"><b>99.9%</b><span>of corrupted flows flagged before inference</span></div>
       <div class="stat" role="listitem"><b>0.86%</b><span>of attacks auto-closed as harmless</span></div>
-      <div class="stat" role="listitem"><b>38</b><span>automated tests, all passing</span></div>
+      <div class="stat" role="listitem"><b>44</b><span>automated tests, all passing</span></div>
     </div>
   </div>
 </section>
@@ -321,7 +322,7 @@ footer a { color: #fff; }
   <div class="wrap">
     <p class="overline">Analyst console</p>
     <h2>Every verdict comes with its reasons</h2>
-    <p class="lead">The Streamlit console serves SOC analysts and decision-makers: a ranked triage queue, per-flow explanations, clean-versus-corrupted assurance, an audit trail and real-time monitoring of replayed or live-captured traffic. The screenshots below are from the running console; the interactive app runs locally from the repository.</p>
+    <p class="lead"><a class="btn btn-primary" href="/app" style="margin-bottom:18px">Open the live console</a><br>The console serves SOC analysts and decision-makers: a ranked triage queue, per-flow explanations, clean-versus-corrupted assurance, an audit trail and real-time monitoring of replayed or live-captured traffic. A web version of the console runs on this site: stream flows, inject faults, upload a CSV and investigate any verdict. The full Streamlit console, with live packet capture, runs locally from the repository.</p>
     <div class="shots">
       <figure>
         <img src="/images/dashboard_overview.png" width="1400" height="875" loading="lazy" alt="Executive overview of the console with key figures and the start of the written summary">
@@ -362,6 +363,7 @@ footer a { color: #fff; }
     <p class="overline">Materials</p>
     <h2>Report, presentation and source code</h2>
     <div class="dl">
+      <a class="card" href="/app"><b>Live console</b><p>Run the real model in your browser: live monitor, CSV analysis and per-flow investigation.</p><span class="meta">WEB APP · opens here</span></a>
       <a class="card" href="/report/"><b>Project report</b><p>Full technical report: method, results tables, testing, limitations and references.</p><span class="meta">HTML · opens in browser</span></a>
       <a class="card" href="/downloads/Evidence_Aware_IDS_Presentation.pptx" download><b>Presentation</b><p>19 slides with speaker notes for a live walkthrough.</p><span class="meta">PPTX · 0.5 MB</span></a>
       <a class="card" href="https://github.com/Preet-pal-cse/evidence-aware-ids" rel="noopener"><b>Source code</b><p>Python, scikit-learn and Streamlit. 38 tests. MIT licensed.</p><span class="meta">GitHub · Preet-pal-cse/evidence-aware-ids</span></a>

@@ -1,0 +1,178 @@
+{
+ "numeric_features": [
+  "duration",
+  "src_bytes",
+  "dst_bytes",
+  "src_packets",
+  "dst_packets",
+  "bytes_per_sec",
+  "packets_per_sec",
+  "mean_packet_size"
+ ],
+ "categorical_features": [
+  "protocol",
+  "service",
+  "state"
+ ],
+ "log_transform": true,
+ "num_median": [
+  0.0015807499562058619,
+  6.066108090103747,
+  5.10594547390058,
+  1.0986122886681098,
+  1.0986122886681098,
+  13.53780721263989,
+  8.295299859253271,
+  4.526126978647638
+ ],
+ "num_center": [
+  0.0015807499562058619,
+  6.066108090103747,
+  5.10594547390058,
+  1.0986122886681098,
+  1.0986122886681098,
+  13.53780721263989,
+  8.295299859253271,
+  4.526126978647638
+ ],
+ "num_scale": [
+  0.5116586700194428,
+  2.5127755487967924,
+  7.005789019253503,
+  1.466337068793427,
+  2.3978952727983707,
+  8.316594035991624,
+  8.848791382799666,
+  0.8711490762093836
+ ],
+ "cat_categories": [
+  [
+   "ICMP",
+   "OTHER",
+   "TCP",
+   "UDP"
+  ],
+  [
+   "-",
+   "dhcp",
+   "dns",
+   "ftp",
+   "ftp-data",
+   "http",
+   "irc",
+   "pop3",
+   "radius",
+   "smtp",
+   "snmp",
+   "ssh",
+   "ssl"
+  ],
+  [
+   "CON",
+   "ECO",
+   "FIN",
+   "INT",
+   "NO",
+   "PAR",
+   "REQ",
+   "RST",
+   "URN"
+  ]
+ ],
+ "cat_fill": "UNKNOWN",
+ "transformed_to_canonical": [
+  "duration",
+  "src_bytes",
+  "dst_bytes",
+  "src_packets",
+  "dst_packets",
+  "bytes_per_sec",
+  "packets_per_sec",
+  "mean_packet_size",
+  "protocol",
+  "protocol",
+  "protocol",
+  "protocol",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "service",
+  "state",
+  "state",
+  "state",
+  "state",
+  "state",
+  "state",
+  "state",
+  "state",
+  "state"
+ ],
+ "n_transformed": 34,
+ "policy_thresholds": {
+  "prob_high": 0.7497,
+  "prob_low": 0.3022
+ },
+ "learned_thresholds": {
+  "prob_high": 0.7497,
+  "prob_low": 0.3022,
+  "benign_auto_escalation_oof": 0.01,
+  "attack_auto_close_oof": 0.00998,
+  "ambiguous_share_oof": 0.1441,
+  "max_benign_auto_escalation": 0.01,
+  "max_attack_auto_close": 0.01,
+  "source": "3-fold out-of-fold training predictions"
+ },
+ "guard": {
+  "threshold": 0.5775842044867836,
+  "k": 5,
+  "penalty": 0.35,
+  "percentile": 99.0,
+  "n_reference": 30000
+ },
+ "absent_features": [
+  "ack_flag_count",
+  "dst_port",
+  "fin_flag_count",
+  "rst_flag_count",
+  "src_port",
+  "syn_flag_count"
+ ],
+ "canonical_features": [
+  "duration",
+  "src_bytes",
+  "dst_bytes",
+  "src_packets",
+  "dst_packets",
+  "bytes_per_sec",
+  "packets_per_sec",
+  "src_ttl",
+  "dst_ttl",
+  "src_port",
+  "dst_port",
+  "syn_flag_count",
+  "ack_flag_count",
+  "rst_flag_count",
+  "fin_flag_count",
+  "mean_packet_size",
+  "protocol",
+  "service",
+  "state"
+ ],
+ "trees": {
+  "n_trees": 200,
+  "n_nodes": 339912,
+  "max_depth": 16
+ },
+ "model_name": "random_forest",
+ "training_dataset": "unsw_nb15_train.csv / unsw_nb15_test.csv",
+ "n_train_samples": 175341
+}

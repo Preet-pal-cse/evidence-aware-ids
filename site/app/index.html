@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evidence-Aware IDS · Live Console</title>
+<meta name="description" content="Interactive intrusion-detection console: live flow monitoring, CSV analysis and per-flow investigation, running the real Random Forest, evidence checker and decision policy.">
+<meta name="theme-color" content="#0A1020">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3L41 9V22C41 33 33.5 41 24 45C14.5 41 7 33 7 22V9Z' fill='%232F6FEB'/%3E%3Cpath d='M16.5 24.5L22 30L32.5 18' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+/* Layout: sticky top bar with three views (Live / Analyze / How it works); investigation drawer slides in from the right.
+   A deliberately dark console (like the Streamlit analyst console), so colours are set explicitly rather than themed. */
+:root {
+  --bg: #0A1020; --surface: #111A2E; --surface-2: #16223A; --rule: #22304A; --ink: #E6EAF2; --muted: #8B97AD;
+  --blue: #3E7BFA; --blue-d: #2F6FEB; --gold: #D4AF37;
+  --t1: #E5484D; --t2: #F2994A; --t3: #E2C044; --t4: #30A46C;
+  --f-display: "IBM Plex Serif", Georgia, serif; --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+a { color: #8AB4FF; }
+button { font: inherit; color: inherit; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+.mono { font-family: var(--f-mono); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Top bar */
+.top { position: sticky; top: 0; z-index: 30; background: #0C1428; border-bottom: 1px solid var(--rule); padding-top: env(safe-area-inset-top, 0px); }
+.top .wrap { display: flex; align-items: center; gap: 22px; min-height: 58px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: #fff; text-decoration: none; white-space: nowrap; }
+.tabs { display: flex; gap: 4px; margin-left: 8px; flex-wrap: wrap; }
+.tab { background: none; border: 0; padding: 18px 14px 16px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; font-weight: 500; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--blue); }
+.top .links { margin-left: auto; display: flex; gap: 16px; font-size: .88rem; }
+.top .links a { color: var(--muted); text-decoration: none; }
+.top .links a:hover { color: #fff; }
+
+main { padding-block: 26px 70px; }
+.view[hidden] { display: none; }
+h1 { font-family: var(--f-display); font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; font-weight: 600; }
+.sub { color: var(--muted); margin: 0 0 20px; max-width: 78ch; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; min-width: 0; }
+
+/* Controls */
+.bar { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; margin-bottom: 18px; }
+.field { display: grid; gap: 6px; }
+.field > label, .field > .lab { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.seg button { background: none; border: 0; padding: 8px 14px; cursor: pointer; color: var(--muted); font-size: .9rem; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: #1B2B4D; color: #fff; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--rule); background: var(--surface-2); color: var(--ink); padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: .92rem; }
+.btn:hover:not(:disabled) { border-color: #3A4C70; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--blue-d); border-color: var(--blue-d); color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #1F5BD6; }
+.btn.danger { background: #3A1E25; border-color: #6A2B33; color: #FFB3B7; }
+select, input[type=search] { background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.status { display: inline-flex; align-items: center; gap: 8px; font-size: .86rem; color: var(--muted); padding: 8px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.run { background: var(--t4); box-shadow: 0 0 0 4px rgba(48,164,108,.2); }
+.dot.warn { background: var(--t2); }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.kpi { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; position: relative; overflow: hidden; min-width: 0; }
+.kpi::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c, var(--blue)); }
+.kpi .l { font-size: .7rem; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.kpi .v { font-family: var(--f-display); font-size: 1.85rem; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.kpi .s { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+
+.grid { display: grid; grid-template-columns: 2.2fr 1fr; gap: 16px; margin-bottom: 18px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.chartbox { position: relative; height: 270px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .8rem; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+/* Tables */
+.tablewrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+thead th { font-size: .7rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface-2); z-index: 1; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: #15223D; }
+td.num, th.num { text-align: right; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+.pill.t1 { background: rgba(229,72,77,.16); color: #FF8A8F; } .pill.t2 { background: rgba(242,153,74,.16); color: #F7B27A; }
+.pill.t3 { background: rgba(226,192,68,.16); color: #EBD070; } .pill.t4 { background: rgba(48,164,108,.16); color: #5CCB94; }
+.mini { display: inline-block; width: 70px; height: 8px; background: #1D2A47; border-radius: 4px; vertical-align: middle; margin-right: 8px; position: relative; overflow: hidden; }
+.mini b { position: absolute; inset: 0 auto 0 0; background: var(--blue); border-radius: 4px; }
+.feedtools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+.note { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
+.banner { border: 1px solid #6A2B33; background: #2A161C; color: #FFB3B7; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: .9rem; }
+.banner.info { border-color: #2A4272; background: #14213C; color: #BCD0FF; }
+
+/* Drop zone */
+.drop { border: 1.5px dashed #34476B; border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); background: var(--surface); }
+.drop.over { border-color: var(--blue); background: #14213C; color: #fff; }
+.drop b { color: var(--ink); }
+
+/* Drawer */
+.scrim { position: fixed; inset: 0; background: rgba(4,8,18,.6); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: #0E1730; border-left: 1px solid var(--rule); z-index: 50; transform: translateX(100%); transition: transform .18s ease; overflow-y: auto; padding: 22px max(20px, env(safe-area-inset-right, 0px)) 40px 22px; padding-top: max(22px, env(safe-area-inset-top, 0px)); }
+.drawer.on { transform: none; }
+.drawer .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.drawer h2 { font-family: var(--f-display); font-size: 1.3rem; margin: 6px 0 0; }
+.x { background: none; border: 1px solid var(--rule); border-radius: 8px; width: 36px; height: 36px; cursor: pointer; color: var(--muted); font-size: 1.2rem; line-height: 1; flex: none; }
+.x:hover { color: #fff; border-color: #3A4C70; }
+.stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.stats3 > div { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; }
+.stats3 .l { font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.stats3 .v { font-family: var(--f-display); font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.callout { border-radius: 8px; padding: 12px 14px; margin: 12px 0; border: 1px solid; }
+.callout.t1 { background: #2A161C; border-color: #6A2B33; } .callout.t2 { background: #2B1F14; border-color: #6B4721; }
+.callout.t3 { background: #29250F; border-color: #675D1D; } .callout.t4 { background: #11261C; border-color: #1F5E43; }
+.callout b { display: block; margin-bottom: 2px; }
+.finding { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: var(--surface); }
+.finding .t { display: flex; justify-content: space-between; gap: 10px; font-family: var(--f-mono); font-size: .8rem; }
+.finding .t span:last-child { color: #FF8A8F; }
+.finding.warn .t span:last-child { color: #F7B27A; }
+.finding p { margin: 4px 0 0; font-size: .86rem; color: var(--muted); }
+.contrib { display: grid; grid-template-columns: 150px 1fr; gap: 6px 10px; align-items: center; font-size: .84rem; margin-top: 8px; }
+.contrib .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contrib .lab small { color: var(--muted); }
+.zbar { position: relative; height: 14px; background: #1A2640; border-radius: 3px; }
+.zbar::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #4A5C80; }
+.zbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.zbar i.up { left: 50%; background: var(--t1); } .zbar i.down { right: 50%; background: var(--blue); }
+.kv { display: grid; grid-template-columns: 140px 1fr; gap: 4px 12px; font-size: .86rem; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--f-mono); font-size: .82rem; overflow-wrap: anywhere; }
+.rulebars { display: grid; gap: 7px; }
+.rb { display: grid; grid-template-columns: minmax(150px, 280px) 1fr 54px; gap: 10px; align-items: center; font-size: .82rem; }
+.rb .nm { font-family: var(--f-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb .tr { height: 12px; background: #1A2640; border-radius: 3px; position: relative; }
+.rb .tr b { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+.rb .n { text-align: right; font-family: var(--f-mono); }
+
+/* About */
+.matrix { border-collapse: separate; border-spacing: 5px; min-width: 500px; width: 100%; }
+.matrix th { border: 0; text-align: center; background: none; position: static; text-transform: none; letter-spacing: 0; font-size: .82rem; white-space: normal; }
+.matrix td { border: 0; border-radius: 6px; text-align: center; font-weight: 600; padding: 14px 8px; white-space: normal; }
+.matrix td small { display: block; font-weight: 400; font-size: .78rem; }
+.mc1 { background: rgba(229,72,77,.16); color: #FF8A8F; } .mc2 { background: rgba(242,153,74,.16); color: #F7B27A; }
+.mc3 { background: rgba(226,192,68,.16); color: #EBD070; } .mc4 { background: rgba(48,164,108,.16); color: #5CCB94; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.spin { width: 18px; height: 18px; border: 2px solid #34476B; border-top-color: var(--blue); border-radius: 50%; animation: sp .8s linear infinite; display: inline-block; vertical-align: -4px; margin-right: 8px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } .drawer, .scrim { transition: none; } }
+@media (max-width: 640px) { .tab { padding: 12px 10px; } .top .links { display: none; } .contrib { grid-template-columns: 110px 1fr; } .rb { grid-template-columns: 120px 1fr 44px; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Project home">
+      <svg width="26" height="26" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M24 3L41 9V22C41 33 33.5 41 24 45C14.5 41 7 33 7 22V9Z" fill="#2F6FEB"/><path d="M16.5 24.5L22 30L32.5 18" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Evidence-Aware IDS
+    </a>
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" role="tab" id="t-live" aria-controls="v-live" aria-selected="true" data-view="live">Live monitor</button>
+      <button class="tab" role="tab" id="t-analyze" aria-controls="v-analyze" aria-selected="false" data-view="analyze">Analyze flows</button>
+      <button class="tab" role="tab" id="t-about" aria-controls="v-about" aria-selected="false" data-view="about">How it works</button>
+    </div>
+    <div class="links"><a href="/">Project site</a><a href="/report/">Report</a><a href="https://github.com/Preet-pal-cse/evidence-aware-ids" rel="noopener">GitHub</a></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ============================================================ LIVE -->
+<section class="view" id="v-live" role="tabpanel" aria-labelledby="t-live">
+  <h1>Live flow monitor</h1>
+  <p class="sub">Flows from the held-out UNSW-NB15 test set stream in, and each one is evidence-checked, guard-checked, scored by the Random Forest and assigned a response tier the moment it arrives. Inject sensor faults or an attack burst and watch the policy react.</p>
+
+  <div class="bar">
+    <div class="field"><span class="lab">Stream</span>
+      <div style="display:flex;gap:8px"><button class="btn primary" id="liveToggle" type="button">Start</button><button class="btn" id="liveReset" type="button">Reset</button></div></div>
+    <div class="field"><label for="liveRate">Flows / second</label>
+      <select id="liveRate"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
+    <div class="field"><span class="lab" id="faultLab">Sensor faults</span>
+      <div class="seg" role="group" aria-labelledby="faultLab" id="liveFault">
+        <button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="mild" aria-pressed="false">Mild</button>
+        <button type="button" data-v="moderate" aria-pressed="false">Moderate</button><button type="button" data-v="severe" aria-pressed="false">Severe</button></div></div>
+    <div class="field"><span class="lab">Scenario</span><button class="btn danger" id="liveBurst" type="button" disabled>Inject attack burst (10 s)</button></div>
+    <div class="status" role="status" aria-live="polite"><span class="dot" id="liveDot"></span><span id="liveStatus">Idle</span></div>
+  </div>
+  <div id="liveBanner"></div>
+
+  <div class="kpis" id="liveKpis"></div>
+
+  <div class="grid">
+    <div class="panel"><h2>Flows per second by decision tier <span class="mono" style="color:var(--muted);font-weight:400;font-size:.8rem">· last 90 s</span></h2>
+      <div class="chartbox"><canvas id="timeline" role="img" aria-label="Stacked bar chart of flows per second by decision tier"></canvas></div>
+      <div class="legend" id="tierLegend"></div></div>
+    <div class="panel"><h2>Session tier mix</h2><div class="chartbox"><canvas id="mix" role="img" aria-label="Doughnut chart of the session tier mix"></canvas></div></div>
+  </div>
+
+  <div class="feedtools">
+    <h2 style="margin:0">Decision feed</h2>
+    <div class="seg" role="group" aria-label="Feed filter" id="liveFeedFilter">
+      <button type="button" data-v="alerts" aria-pressed="true">Alerts (Tier 1–2)</button><button type="button" data-v="all" aria-pressed="false">All flows</button></div>
+  </div>
+  <div class="tablewrap" style="max-height:460px;overflow-y:auto"><table><thead><tr><th>Time</th><th>Decision</th><th class="num">Severity</th><th>Flow</th><th>Proto / service</th><th class="num">Attack prob.</th><th class="num">Reliability</th><th>Evidence findings</th><th>Ground truth</th><th>Injected fault</th></tr></thead><tbody id="liveRows"></tbody></table></div>
+  <p class="note">Click any row to investigate the flow. Ground truth is shown only because this stream replays labelled test data; a real deployment would not have it.</p>
+</section>
+
+<!-- ============================================================ ANALYZE -->
+<section class="view" id="v-analyze" role="tabpanel" aria-labelledby="t-analyze" hidden>
+  <h1>Analyze flows</h1>
+  <p class="sub">Score a batch of network flows: upload your own CSV (UNSW-NB15, CICIDS2017 or this project's canonical format) or analyse a random sample of held-out test flows. Optionally degrade the telemetry to see how the evidence checker and policy respond.</p>
+
+  <div class="bar">
+    <div class="field"><label for="anFault">Sensor degradation</label>
+      <select id="anFault"><option value="off">Off (clean telemetry)</option><option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option></select></div>
+    <div class="field"><label for="anN">Sample size</label>
+      <select id="anN"><option>250</option><option selected>500</option><option>1000</option><option>1500</option></select></div>
+    <div class="field"><span class="lab">&nbsp;</span><button class="btn primary" id="anSample" type="button">Analyze a sample</button></div>
+    <div class="field"><label for="anGuard">Applicability guard</label>
+      <select id="anGuard"><option value="1" selected>On</option><option value="0">Off</option></select></div>
+  </div>
+  <div class="drop" id="drop"><b>Drop a CSV here</b> or <button class="btn" id="pick" type="button" style="margin-left:6px">Choose file</button>
+    <input type="file" id="file" accept=".csv,text/csv" hidden>
+    <div class="note" style="margin-top:8px">Up to about 4 MB; the first 1,000 rows are analysed. Your file is scored in memory and not stored.</div></div>
+  <div id="anBanner" style="margin-top:14px"></div>
+  <div id="anResult"></div>
+</section>
+
+<!-- ============================================================ ABOUT -->
+<section class="view" id="v-about" role="tabpanel" aria-labelledby="t-about" hidden>
+  <h1>How it works</h1>
+  <p class="sub">This console runs the project's real pipeline: the trained 200-tree Random Forest, the 21-rule evidence checker, the applicability guard and the four-tier decision policy. Only the user interface is different from the local Streamlit console.</p>
+  <div id="aboutBody"><div class="empty"><span class="spin"></span>Loading…</div></div>
+</section>
+
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Flow investigation" aria-hidden="true"></aside>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ helpers */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? "—").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const fmt = (n) => Number(n).toLocaleString("en-US");
+const TIER = {
+  1: { name: "Auto-escalate", short: "Tier 1", color: "#E5484D" }, 2: { name: "Manual triage", short: "Tier 2", color: "#F2994A" },
+  3: { name: "Monitor & enrich", short: "Tier 3", color: "#E2C044" }, 4: { name: "Benign close", short: "Tier 4", color: "#30A46C" },
+};
+const pill = (t) => `<span class="pill t${t}">${TIER[t].short} · ${TIER[t].name}</span>`;
+const clock = (ts) => new Date(ts).toLocaleTimeString("en-GB");
+
+async function api(path, opts = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout || 25000);
+  try {
+    const r = await fetch(path, { ...opts, signal: ctrl.signal });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+    return data;
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error("The server took too long to respond. Please try again.");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+const kpiHTML = (items) => items.map((k) => `<div class="kpi" style="--c:${k.c || "var(--blue)"}"><div class="l">${esc(k.l)}</div><div class="v">${esc(k.v)}</div><div class="s">${esc(k.s || "")}</div></div>`).join("");
+function bannerSet(id, msg, kind = "") { $(id).innerHTML = msg ? `<div class="banner ${kind}" role="alert">${esc(msg)}</div>` : ""; }
+const rowHTML = (f, time) => `<tr data-id="${esc(f.id)}"><td class="mono">${time ?? ""}</td><td>${pill(f.tier)}</td>
+  <td class="num"><span class="mini"><b style="width:${f.sev}%"></b></span>${f.sev.toFixed(0)}</td><td class="mono">${esc(f.id)}</td>
+  <td>${esc(f.raw.protocol)} / ${esc(f.raw.service)}</td><td class="num">${pct(f.p)}</td><td class="num">${pct(f.r, 0)}</td>
+  <td>${f.issues.length ? esc(f.issues[0].id) + (f.issues.length > 1 ? ` <span style="color:var(--muted)">+${f.issues.length - 1}</span>` : "") : '<span style="color:var(--muted)">none</span>'}</td>
+  <td>${f.truth ? esc(f.truth) + (f.cat && f.cat !== "Normal" ? ` <span style="color:var(--muted)">(${esc(f.cat)})</span>` : "") : "—"}</td><td>${f.fault ? esc(f.fault) : ""}</td></tr>`;
+
+/* ------------------------------------------------------------------ views / routing */
+const views = ["live", "analyze", "about"];
+function show(view) {
+  if (!views.includes(view)) view = "live";
+  views.forEach((v) => { $("#v-" + v).hidden = v !== view; $("#t-" + v).setAttribute("aria-selected", String(v === view)); });
+  if (location.hash.slice(1) !== view) history.replaceState(null, "", "#" + view);
+  if (view === "about") loadAbout();
+  if (view === "live" && live.chartsReady) { live.tl.resize(); live.mix.resize(); }
+}
+$$(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+function segInit(root, cb) {
+  $$("button", root).forEach((b) => b.addEventListener("click", () => {
+    $$("button", root).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    cb(b.dataset.v);
+  }));
+}
+
+/* ------------------------------------------------------------------ LIVE monitor */
+const live = { running: false, timer: null, inflight: false, rate: 25, fault: "off", burstUntil: 0, feed: "alerts",
+  records: [], tot: { 1: 0, 2: 0, 3: 0, 4: 0 }, n: 0, buckets: new Map(), agree: [0, 0], faulty: [0, 0, 0], ood: 0, chartsReady: false, tl: null, mix: null, ms: 0 };
+
+function initCharts() {
+  Chart.defaults.color = "#8B97AD"; Chart.defaults.font.family = '"IBM Plex Sans", system-ui, sans-serif';
+  live.tl = new Chart($("#timeline"), { type: "bar",
+    data: { labels: [], datasets: [4, 3, 2, 1].map((t) => ({ label: TIER[t].short + " · " + TIER[t].name, data: [], backgroundColor: TIER[t].color, borderWidth: 0, borderRadius: 0 })) },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: { mode: "index", intersect: false } },
+      scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } }, y: { stacked: true, beginAtZero: true, grid: { color: "#1A2540" }, title: { display: true, text: "Flows" } } }, datasets: { bar: { barPercentage: 1, categoryPercentage: 0.92 } } } });
+  live.mix = new Chart($("#mix"), { type: "doughnut",
+    data: { labels: [1, 2, 3, 4].map((t) => TIER[t].short + " · " + TIER[t].name), datasets: [{ data: [0, 0, 0, 0], backgroundColor: [1, 2, 3, 4].map((t) => TIER[t].color), borderColor: "#111A2E", borderWidth: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, cutout: "64%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 12 } } } } });
+  $("#tierLegend").innerHTML = [1, 2, 3, 4].map((t) => `<span><i style="background:${TIER[t].color}"></i>${TIER[t].short} · ${TIER[t].name}</span>`).join("");
+  live.chartsReady = true;
+}
+
+function ingest(flows) {
+  const now = Date.now(), n = flows.length;
+  flows.forEach((f, j) => {
+    f.ts = now - Math.round(((n - 1 - j) * 1000) / Math.max(n, 1));
+    const sec = Math.floor(f.ts / 1000), b = live.buckets.get(sec) || [0, 0, 0, 0];
+    b[f.tier - 1]++; live.buckets.set(sec, b);
+    live.tot[f.tier]++; live.n++;
+    if (f.truth) { live.agree[1]++; if ((f.p >= 0.5) === (f.truth === "Attack")) live.agree[0]++; }
+    if (f.fault) { live.faulty[0]++; if (f.issues.length) live.faulty[1]++; if (!f.auto) live.faulty[2]++; }
+    if (f.ood) live.ood++;
+  });
+  live.records.push(...flows);
+  if (live.records.length > 3000) live.records.splice(0, live.records.length - 3000);
+  const cutoff = Math.floor(now / 1000) - 130;
+  for (const k of live.buckets.keys()) if (k < cutoff) live.buckets.delete(k);
+}
+
+function renderLive() {
+  const now = Date.now(), secNow = Math.floor(now / 1000);
+  const last60 = live.records.filter((r) => r.ts >= now - 60000), last10 = live.records.filter((r) => r.ts >= now - 10000);
+  const rel = last60.length ? last60.reduce((a, r) => a + r.r, 0) / last60.length : null;
+  $("#liveKpis").innerHTML = kpiHTML([
+    { l: "Flows processed", v: fmt(live.n), s: `${(last10.length / 10).toFixed(1)} flows/s · ${live.ms.toFixed(0)} ms per batch` },
+    { l: "Auto-escalated", v: fmt(live.tot[1]), s: "Tier 1 alerts", c: TIER[1].color },
+    { l: "Analyst queue", v: fmt(live.tot[2] + live.tot[3]), s: `Tier 2: ${fmt(live.tot[2])} · Tier 3: ${fmt(live.tot[3])}`, c: TIER[2].color },
+    { l: "Evidence reliability", v: rel === null ? "—" : pct(rel), s: `mean, last 60 s · ${fmt(live.ood)} out of domain`, c: "#D4AF37" },
+    { l: "Agreement with ground truth", v: live.agree[1] ? pct(live.agree[0] / live.agree[1]) : "—",
+      s: live.faulty[0] ? `${fmt(live.faulty[0])} faulty flows: ${pct(live.faulty[1] / live.faulty[0], 0)} flagged, ${pct(live.faulty[2] / live.faulty[0], 0)} kept from automation` : "no faults injected", c: "#2DD4BF" },
+  ]);
+  const labels = [], series = [[], [], [], []];
+  for (let s = secNow - 89; s <= secNow; s++) {
+    labels.push(new Date(s * 1000).toLocaleTimeString("en-GB"));
+    const b = live.buckets.get(s) || [0, 0, 0, 0];
+    for (let t = 0; t < 4; t++) series[3 - t].push(b[t]);   // datasets are ordered Tier 4 → Tier 1
+  }
+  live.tl.data.labels = labels; live.tl.data.datasets.forEach((d, i) => (d.data = series[i])); live.tl.update("none");
+  live.mix.data.datasets[0].data = [1, 2, 3, 4].map((t) => live.tot[t]); live.mix.update("none");
+  const rows = (live.feed === "alerts" ? live.records.filter((r) => r.tier <= 2) : live.records).slice(-80).reverse();
+  $("#liveRows").innerHTML = rows.length ? rows.map((f) => rowHTML(f, clock(f.ts))).join("")
+    : `<tr><td colspan="10" class="empty">${live.n ? "No alerts yet in this view." : "Press Start to begin streaming flows."}</td></tr>`;
+}
+
+async function liveTick() {
+  if (live.inflight || !live.running) return;
+  live.inflight = true;
+  try {
+    const burst = Date.now() < live.burstUntil ? 1 : 0;
+    const t0 = performance.now();
+    const d = await api(`/api/stream?n=${live.rate}&fault=${live.fault}&burst=${burst}&seed=${Math.floor(Math.random() * 1e9)}`, { timeout: 15000 });
+    live.ms = performance.now() - t0; ingest(d.flows); bannerSet("#liveBanner", ""); renderLive();
+  } catch (e) { bannerSet("#liveBanner", e.message + " Retrying…"); }
+  finally { live.inflight = false; }
+}
+function setLiveUI() {
+  $("#liveToggle").textContent = live.running ? "Pause" : "Start";
+  $("#liveDot").className = "dot " + (live.running ? "run" : live.n ? "warn" : "");
+  $("#liveStatus").textContent = live.running ? "Streaming" : live.n ? "Paused" : "Idle";
+  $("#liveBurst").disabled = !live.running;
+}
+$("#liveToggle").addEventListener("click", () => {
+  live.running = !live.running;
+  if (live.running) { liveTick(); live.timer = setInterval(liveTick, 1000); } else { clearInterval(live.timer); }
+  setLiveUI();
+});
+$("#liveReset").addEventListener("click", () => {
+  clearInterval(live.timer); Object.assign(live, { running: false, records: [], tot: { 1: 0, 2: 0, 3: 0, 4: 0 }, n: 0, buckets: new Map(), agree: [0, 0], faulty: [0, 0, 0], ood: 0, burstUntil: 0, ms: 0 });
+  setLiveUI(); bannerSet("#liveBanner", ""); renderLive();
+});
+$("#liveRate").addEventListener("change", (e) => (live.rate = +e.target.value));
+$("#liveBurst").addEventListener("click", () => {
+  live.burstUntil = Date.now() + 10000; const b = $("#liveBurst"); b.disabled = true; b.textContent = "Attack burst in progress…";
+  setTimeout(() => { b.textContent = "Inject attack burst (10 s)"; b.disabled = !live.running; }, 10000);
+});
+segInit($("#liveFault"), (v) => (live.fault = v));
+segInit($("#liveFeedFilter"), (v) => { live.feed = v; renderLive(); });
+$("#liveRows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openFlow(live.records.find((r) => r.id === tr.dataset.id)); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && live.running) $("#liveToggle").click(); });
+
+/* ------------------------------------------------------------------ ANALYZE */
+const an = { flows: [], tier: 0, q: "", shown: 100, summary: null };
+async function runAnalysis(request, label) {
+  bannerSet("#anBanner", ""); $("#anResult").innerHTML = `<div class="empty"><span class="spin"></span>${esc(label)}</div>`;
+  $$("#v-analyze .btn").forEach((b) => (b.disabled = true));
+  try {
+    const d = await request();
+    Object.assign(an, { flows: d.flows, tier: 0, q: "", shown: 100, summary: d.summary, meta: d });
+    renderAnalysis();
+  } catch (e) { $("#anResult").innerHTML = ""; bannerSet("#anBanner", e.message); }
+  finally { $$("#v-analyze .btn").forEach((b) => (b.disabled = false)); }
+}
+$("#anSample").addEventListener("click", () => runAnalysis(() => api(`/api/analyze?sample=${$("#anN").value}&fault=${$("#anFault").value}&guard=${$("#anGuard").value}&seed=${Math.floor(Math.random() * 1e9)}`),
+  "Scoring a sample of held-out flows…"));
+function uploadFile(file) {
+  if (!file) return;
+  if (file.size > 4_000_000) return bannerSet("#anBanner", "That file is larger than the online demo allows (about 4 MB). Try a smaller extract, or run the full console locally.");
+  runAnalysis(async () => api(`/api/analyze?fault=${$("#anFault").value}&guard=${$("#anGuard").value}&max_rows=1000&seed=${Math.floor(Math.random() * 1e9)}`,
+    { method: "POST", headers: { "Content-Type": "text/csv" }, body: await file.text() }), `Scoring ${file.name}…`);
+}
+$("#pick").addEventListener("click", () => $("#file").click());
+$("#file").addEventListener("change", (e) => { uploadFile(e.target.files[0]); e.target.value = ""; });
+["dragenter", "dragover"].forEach((ev) => $("#drop").addEventListener(ev, (e) => { e.preventDefault(); $("#drop").classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => $("#drop").addEventListener(ev, (e) => { e.preventDefault(); $("#drop").classList.remove("over"); }));
+$("#drop").addEventListener("drop", (e) => uploadFile(e.dataTransfer.files[0]));
+
+function renderAnalysis() {
+  const s = an.summary, m = an.meta, t = s.tiers;
+  const rules = Object.entries(s.rule_counts).slice(0, 8), maxc = rules.length ? rules[0][1] : 1;
+  $("#anResult").innerHTML = `
+    ${m.truncated ? '<div class="banner info">Only the first rows of your file were analysed (online demo limit).</div>' : ""}
+    <p class="note" style="margin:0 0 12px">Schema detected: <b>${esc(m.schema)}</b> · ${fmt(s.n)} flows scored in ${(m.ms / 1000).toFixed(1)} s</p>
+    <div class="kpis">${kpiHTML([
+      { l: "Flows analysed", v: fmt(s.n), s: `${fmt(s.flows_with_issues)} with evidence defects` },
+      { l: "Auto-escalated", v: fmt(t[1]), s: pct(t[1] / s.n) + " · Tier 1", c: TIER[1].color },
+      { l: "Analyst review", v: fmt(t[2] + t[3]), s: `Tier 2: ${fmt(t[2])} · Tier 3: ${fmt(t[3])}`, c: TIER[2].color },
+      { l: "Auto-closed benign", v: fmt(t[4]), s: pct(t[4] / s.n) + " · Tier 4", c: TIER[4].color },
+      { l: "Mean evidence reliability", v: pct(s.mean_reliability), s: `${fmt(s.out_of_domain)} flows unlike the training data`, c: "#D4AF37" },
+      ...(s.agreement !== null ? [{ l: "Agreement with labels", v: pct(s.agreement), s: s.faulty ? `${fmt(s.faulty_flagged)}/${fmt(s.faulty)} faulty flows flagged` : "labelled data", c: "#2DD4BF" }] : []),
+    ])}</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="panel"><h2>Decision tier mix</h2><div class="chartbox"><canvas id="anMix" role="img" aria-label="Doughnut chart of tier mix"></canvas></div></div>
+      <div class="panel"><h2>Most frequent evidence findings</h2>${rules.length ? `<div class="rulebars">${rules.map(([id, c]) => `<div class="rb"><span class="nm" title="${esc(id)}">${esc(id)}</span><span class="tr"><b style="width:${(c / maxc) * 100}%;background:${id === "MODEL_OUT_OF_DOMAIN" ? "#2DD4BF" : "#3E7BFA"}"></b></span><span class="n">${fmt(c)}</span></div>`).join("")}</div>` : '<div class="empty">No evidence defects found.</div>'}</div>
+    </div>
+    <div class="feedtools"><h2 style="margin:0">Triage queue</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div class="seg" id="anTiers" role="group" aria-label="Tier filter">
+        <button type="button" data-v="0" aria-pressed="true">All</button>${[1, 2, 3, 4].map((x) => `<button type="button" data-v="${x}" aria-pressed="false">${TIER[x].short}</button>`).join("")}</div>
+        <input type="search" id="anQ" placeholder="Search flow, protocol, finding…" aria-label="Search flows"><button class="btn" id="anCsv" type="button">Download CSV</button></div></div>
+    <div class="tablewrap" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>Decision</th><th class="num">Severity</th><th>Flow</th><th>Proto / service</th><th class="num">Attack prob.</th><th class="num">Reliability</th><th>Evidence findings</th><th>Ground truth</th><th>Injected fault</th></tr></thead><tbody id="anRows"></tbody></table></div>
+    <p class="note" id="anCount"></p>`;
+  new Chart($("#anMix"), { type: "doughnut", data: { labels: [1, 2, 3, 4].map((x) => TIER[x].short + " · " + TIER[x].name), datasets: [{ data: [t[1], t[2], t[3], t[4]], backgroundColor: [1, 2, 3, 4].map((x) => TIER[x].color), borderColor: "#111A2E", borderWidth: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: "64%", plugins: { legend: { position: "right", labels: { boxWidth: 10, padding: 12 } } } } });
+  segInit($("#anTiers"), (v) => { an.tier = +v; an.shown = 100; renderAnRows(); });
+  $("#anQ").addEventListener("input", (e) => { an.q = e.target.value.trim().toLowerCase(); an.shown = 100; renderAnRows(); });
+  $("#anCsv").addEventListener("click", downloadCsv);
+  $("#anRows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openFlow(an.flows.find((r) => r.id === tr.dataset.id)); });
+  renderAnRows();
+}
+function anFiltered() {
+  return an.flows.filter((f) => (!an.tier || f.tier === an.tier) &&
+    (!an.q || [f.id, f.raw.protocol, f.raw.service, f.truth, f.cat, f.fault, ...f.issues.map((i) => i.id)].join(" ").toLowerCase().includes(an.q)))
+    .sort((a, b) => b.sev - a.sev || b.p - a.p);
+}
+function renderAnRows() {
+  const all = anFiltered(), rows = all.slice(0, an.shown);
+  $("#anRows").innerHTML = rows.length ? rows.map((f) => rowHTML(f).replace(/^<tr([^>]*)><td class="mono"><\/td>/, "<tr$1>")).join("") : '<tr><td colspan="9" class="empty">No flows match.</td></tr>';
+  $("#anCount").innerHTML = `Showing ${fmt(rows.length)} of ${fmt(all.length)} flows, ranked by severity. ` + (all.length > rows.length ? '<button class="btn" id="anMore" type="button">Show more</button>' : "");
+  const more = $("#anMore"); if (more) more.addEventListener("click", () => { an.shown += 200; renderAnRows(); });
+}
+function downloadCsv() {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["flow_id", "tier", "decision", "severity", "attack_probability", "reliability", "out_of_domain", "findings", "ground_truth", "injected_fault", "recommended_action"];
+  const lines = anFiltered().map((f) => [f.id, f.tier, TIER[f.tier].name, f.sev, f.p, f.r, f.ood, f.issues.map((i) => i.id).join(";"), f.truth, f.fault, f.action].map(q).join(","));
+  const url = URL.createObjectURL(new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "triage_queue.csv" }); document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+/* ------------------------------------------------------------------ investigation drawer */
+let lastFocus = null;
+function closeDrawer() { $("#drawer").classList.remove("on"); $("#scrim").classList.remove("on"); $("#drawer").setAttribute("aria-hidden", "true"); if (lastFocus) lastFocus.focus(); }
+$("#scrim").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#drawer").classList.contains("on")) closeDrawer(); });
+const drawerShell = (f, body) => `<div class="head"><div>${pill(f.tier)}<h2>${esc(f.id)}</h2>
+  <div class="note">${esc(f.raw.protocol)} / ${esc(f.raw.service)} · state ${esc(f.raw.state)}${f.truth ? ` · ground truth: <b>${esc(f.truth)}</b>${f.cat && f.cat !== "Normal" ? ` (${esc(f.cat)})` : ""}` : ""}${f.fault ? ` · injected: ${esc(f.fault)}` : ""}</div></div>
+  <button class="x" id="xClose" type="button" aria-label="Close">×</button></div>
+  <div class="stats3"><div><div class="l">Attack prob.</div><div class="v">${pct(f.p)}</div></div><div><div class="l">Reliability</div><div class="v">${pct(f.r, 0)}</div></div><div><div class="l">Severity</div><div class="v">${f.sev.toFixed(0)}</div></div></div>${body}`;
+async function openFlow(f) {
+  if (!f) return;
+  lastFocus = document.activeElement;
+  const d = $("#drawer"); d.innerHTML = drawerShell(f, '<div class="empty"><span class="spin"></span>Explaining this verdict…</div>');
+  d.classList.add("on"); $("#scrim").classList.add("on"); d.setAttribute("aria-hidden", "false"); $("#xClose").focus(); $("#xClose").addEventListener("click", closeDrawer);
+  try {
+    const r = await api("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw: f.raw, id: f.id }) });
+    const maxc = Math.max(...r.contrib.map((c) => Math.abs(c.contribution)), 1e-9);
+    const findings = r.issues.length ? r.issues.map((i) => `<div class="finding ${i.sev === "critical" ? "" : "warn"}"><div class="t"><span>${esc(i.id)}</span><span>−${i.pen.toFixed(2)} · ${esc(i.sev)}</span></div><p>${esc(i.msg)}</p></div>`).join("")
+      : '<div class="callout t4"><b>Telemetry passed every check</b>No completeness, range, physics or protocol issues, and the flow is familiar to the model.</div>';
+    d.innerHTML = drawerShell(r.tier ? { ...f, tier: r.tier, p: r.p, r: r.r, sev: r.sev } : f, `
+      <div class="callout t${r.tier}"><b>Recommended action: ${esc(r.action)}</b>${esc(r.why)}</div>
+      <h2 style="margin-top:20px">Evidence assessment</h2>${findings}
+      <h2 style="margin-top:20px">Why the model scored it this way</h2>
+      <p class="note" style="margin:0">Tree-path decomposition: each feature's share of the change in attack probability. Red raises risk; blue supports benign.</p>
+      <div class="contrib">${r.contrib.map((c) => `<span class="lab" title="${esc(c.feature)}">${esc(c.feature)} <small>= ${esc(c.value)}</small></span>
+        <span class="zbar" title="${c.contribution}"><i class="${c.direction === "up" ? "up" : "down"}" style="width:${(Math.abs(c.contribution) / maxc) * 50}%"></i></span>`).join("")}</div>
+      <h2 style="margin-top:20px">Raw telemetry</h2>
+      <dl class="kv">${Object.entries(f.raw).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v === null ? '<span style="color:var(--muted)">not provided</span>' : esc(v)}</dd>`).join("")}</dl>`);
+    $("#xClose").addEventListener("click", closeDrawer);
+  } catch (e) { d.innerHTML = drawerShell(f, `<div class="banner">${esc(e.message)}</div>`); $("#xClose").addEventListener("click", closeDrawer); }
+}
+
+/* ------------------------------------------------------------------ ABOUT */
+let aboutLoaded = false;
+async function loadAbout() {
+  if (aboutLoaded) return;
+  try {
+    const m = await api("/api/meta"), p = m.policy;
+    const fam = { COMP: "Completeness", RANGE: "Range", PHYS: "Physics", PROTO: "Protocol", MODEL: "Model applicability" };
+    const rules = Object.entries(m.rules);
+    $("#aboutBody").innerHTML = `
+      <div class="cols2">
+        <div class="panel"><h2>Decision policy</h2>
+          <div class="tablewrap" style="border:0;background:none"><table class="matrix"><thead><tr><th></th><th>Reliability ≥ ${p.reliability_high.toFixed(2)}, no critical finding</th><th>${p.reliability_low.toFixed(2)} – ${p.reliability_high.toFixed(2)}</th><th>&lt; ${p.reliability_low.toFixed(2)} or critical</th></tr></thead><tbody>
+            <tr><th style="text-align:right">Attack ≥ ${p.prob_high}</th><td class="mc1">Tier 1<small>Auto-escalate</small></td><td class="mc2">Tier 2<small>Manual triage</small></td><td class="mc2">Tier 2<small>Manual triage</small></td></tr>
+            <tr><th style="text-align:right">${p.prob_low} – ${p.prob_high}</th><td class="mc2">Tier 2<small>Manual triage</small></td><td class="mc3">Tier 3<small>Monitor &amp; enrich</small></td><td class="mc3">Tier 3<small>Monitor &amp; enrich</small></td></tr>
+            <tr><th style="text-align:right">Attack &lt; ${p.prob_low}</th><td class="mc4">Tier 4<small>Benign close</small></td><td class="mc4">Tier 4<small>Benign close</small></td><td class="mc3">Tier 3<small>Monitor &amp; enrich</small></td></tr></tbody></table></div>
+          <p class="note">Only Tiers 1 and 4 are automated. The probability thresholds (${p.prob_high} and ${p.prob_low}) were <b>learned</b> from out-of-fold training predictions so that at most ${pct(p.learned.max_benign_auto_escalation, 0)} of benign flows are auto-escalated and ${pct(p.learned.max_attack_auto_close, 0)} of attacks auto-closed.</p></div>
+        <div class="panel"><h2>Model and guard</h2>
+          <dl class="kv"><dt>Model</dt><dd>${esc(m.model.name)} · ${m.model.trees} trees</dd><dt>Trained on</dt><dd>UNSW-NB15 training partition · ${fmt(m.model.n_train)} flows</dd>
+          <dt>Features used</dt><dd>${esc(m.model.features.join(", "))}</dd><dt>Withheld feature</dt><dd>TTL (a lab artefact of UNSW-NB15)</dd>
+          <dt>Applicability guard</dt><dd>mean distance to ${m.guard.k} nearest of ${fmt(m.guard.n_reference)} training flows; alarm above ${m.guard.threshold.toFixed(3)} (p${m.guard.percentile})</dd>
+          <dt>Replay pool</dt><dd>${fmt(m.pool.rows)} held-out test flows (${pct(m.pool.attack_share, 0)} attacks)</dd></dl>
+          <p class="note">This web version scores with the exact trained forest (exported to numpy), so its verdicts match the local console. Absent from UNSW-NB15 and never penalised: ${esc(m.absent.join(", "))}.</p></div>
+      </div>
+      <h2 style="margin-top:26px">Evidence rule catalogue (${rules.length} rules)</h2>
+      <div class="tablewrap"><table><thead><tr><th>Rule</th><th>Family</th><th>Checks that…</th></tr></thead><tbody>${rules.map(([id, d]) => `<tr style="cursor:default"><td class="mono">${esc(id)}</td><td>${esc(fam[id.split("_")[0]] || "—")}</td><td style="white-space:normal;min-width:320px">${esc(d)}</td></tr>`).join("")}</tbody></table></div>
+      <p class="note" style="margin-top:14px">Limitations: trained on one dataset from 2015; the live monitor replays labelled test flows rather than capturing your network (packet capture needs the local console); sensor faults are simulated. See the <a href="/report/">project report</a>.</p>`;
+    aboutLoaded = true;
+  } catch (e) { $("#aboutBody").innerHTML = `<div class="banner">${esc(e.message)}</div>`; }
+}
+
+/* ------------------------------------------------------------------ boot */
+initCharts(); setLiveUI(); renderLive(); show(location.hash.slice(1));
+api("/api/meta").catch(() => {});   // warm the function so the first stream request is fast
+</script>
+</body>
+</html>

@@ -464,10 +464,10 @@ function content(section, title) {
     s.addNotes("These are the errors that matter for automation: escalating harmless traffic and closing real attacks. Under corruption both rates fall further, because unreliable evidence moves flows into analyst review.");
   }
   {
-    const s = content("Results", "38 automated tests, all passing");
-    s.addChart(pres.charts.BAR, [{ name: "Tests", labels: ["Evidence checker", "Decision policy", "Real-time streaming", "Thresholds, models, alerts", "Dashboard"].reverse(),
-      values: [11, 10, 7, 7, 3].reverse() }], { x: M, y: 1.5, w: 7.4, h: 4.2, barDir: "bar", barGapWidthPct: 45, chartColors: [HEX.accent6],
-      showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 12, dataLabelColor: HEX.dk2, valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 13,
+    const s = content("Results", "44 automated tests, all passing");
+    s.addChart(pres.charts.BAR, [{ name: "Tests", labels: ["Evidence checker", "Decision policy", "Real-time streaming", "Thresholds, models, alerts", "Web engine parity", "Dashboard"].reverse(),
+      values: [11, 10, 7, 7, 6, 3].reverse() }], { x: M, y: 1.5, w: 7.4, h: 4.2, barDir: "bar", barGapWidthPct: 45, chartColors: [HEX.accent6],
+      showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 12, dataLabelColor: HEX.dk2, valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 14,
       catAxisLabelColor: HEX.dk2, catAxisLabelFontSize: 13, valGridLine: { style: "none" }, catGridLine: { style: "none" },
       showLegend: false, objectName: "chart-tests", ...chartText });
     const x = 8.4, w = W - M - x;

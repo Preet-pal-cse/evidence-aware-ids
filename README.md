@@ -8,7 +8,7 @@
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.9-F7931E?logo=scikitlearn&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.67-FF4B4B?logo=streamlit&logoColor=white)
 ![Dataset](https://img.shields.io/badge/Dataset-UNSW--NB15-1E3A6B)
-![Tests](https://img.shields.io/badge/tests-38%20passing-23855A)
+![Tests](https://img.shields.io/badge/tests-44%20passing-23855A)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 **[Live project site](https://evidence-aware-ids.vercel.app)** · [Key results](#key-results) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Real-time monitoring](#real-time-monitoring) · [Documentation](#documentation) · [Limitations](#limitations) · [License](#license)
@@ -143,6 +143,27 @@ Every live decision is appended to `reports/live/session_*.csv`, and Tier 1 aler
 
 ![Live monitoring](docs/images/live_monitoring.png)
 
+## Web console (Vercel)
+
+A browser version of the console is deployed at **[evidence-aware-ids.vercel.app/app](https://evidence-aware-ids.vercel.app/app)**. It offers a live flow monitor with fault injection and attack bursts, CSV upload and analysis (UNSW-NB15, CICIDS2017 or canonical format), per-flow investigation with feature contributions, and the full rule catalogue.
+
+Vercel cannot run Streamlit or scikit-learn, so the web app has its own backend and front end, while reusing the project's real logic:
+
+| Part | Implementation |
+| :--- | :--- |
+| **Model** | The trained 200-tree Random Forest, exported to flat arrays and evaluated in plain numpy (`site/api/_lib/engine.py`). Verdicts match the scikit-learn model: probabilities within 10⁻⁶ and no decision flips, enforced by `tests/test_web_engine.py`. |
+| **Pipeline** | The project's own `EvidenceChecker`, `DecisionPolicyEngine` and `CorruptionEngine` (copied into `site/src/`), plus a numpy applicability guard. |
+| **API** | Python serverless functions: `/api/stream`, `/api/analyze`, `/api/explain`, `/api/meta`. |
+| **Front end** | A single-page app in `site/app/` (vanilla JavaScript and Chart.js). |
+
+```bash
+python scripts/export_web.py          # after main.py: export model, guard and replay pool into site/
+python scripts/dev_web.py 8700        # run the site and API locally at http://localhost:8700/app
+cd site && vercel deploy --prod       # deploy (requires the Vercel CLI and login)
+```
+
+Differences from the local Streamlit console: the web console uses the Random Forest only, replays a pool of 8,000 held-out test flows rather than capturing packets, and limits uploads to about 4 MB (first 1,000 rows). Live packet capture and the other two models remain in the local console.
+
 ## Configuration
 
 All behaviour is set in [`config/settings.yaml`](config/settings.yaml):
@@ -180,7 +201,7 @@ evidence_aware_ids/
 │   ├── live_stream.py        # Dataset replay and live packet capture
 │   ├── alerting.py           # Session logs, JSON-lines alerts and webhook
 │   └── audit_logger.py       # Audit trail of decisions and analyst dispositions
-├── tests/                    # 38 automated tests
+├── tests/                    # 44 automated tests
 └── docs/                     # Project report, presentation build script and screenshots
 ```
 
@@ -192,7 +213,7 @@ Generated artefacts (`data/raw/`, `models/*.joblib`, `reports/`) are not committ
 pytest
 ```
 
-The suite has 38 tests covering every evidence-rule family, all four policy tiers, packet-to-flow assembly and replay streaming, threshold learning, model explanations, alert files, and the console itself, which runs headlessly through Streamlit's test harness. The dashboard tests run only after `main.py` has trained the models.
+The suite has 44 tests covering every evidence-rule family, all four policy tiers, packet-to-flow assembly and replay streaming, threshold learning, model explanations, alert files, and the console itself, which runs headlessly through Streamlit's test harness. The dashboard tests run only after `main.py` has trained the models.
 
 ## Documentation
 

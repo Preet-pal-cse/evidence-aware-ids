@@ -167,7 +167,7 @@ tr.best td { background: var(--accent-soft); }
   <div role="listitem"><div class="v">0.980</div><div class="l">ROC-AUC, official test set</div></div>
   <div role="listitem"><div class="v">99.9%</div><div class="l">Corrupted flows flagged before inference</div></div>
   <div role="listitem"><div class="v">0.86%</div><div class="l">Attacks auto-closed as benign</div></div>
-  <div role="listitem"><div class="v">38 / 38</div><div class="l">Automated tests passing</div></div>
+  <div role="listitem"><div class="v">44 / 44</div><div class="l">Automated tests passing</div></div>
 </div>
 
 <h2><span class="num">1</span>Problem statement</h2>
@@ -392,7 +392,7 @@ tr.best td { background: var(--accent-soft); }
 <p>With TTL removed, the model relies on traffic rates, volumes, duration and connection state, which describe the behaviour of a flow rather than the layout of the network it was recorded on.</p>
 
 <h2><span class="num">9</span>Testing and validation</h2>
-<p>The project has 38 automated tests, all passing.</p>
+<p>The project has 44 automated tests, all passing.</p>
 <div class="tbl"><table>
   <caption>Table 9. Automated test coverage</caption>
   <thead><tr><th>Area</th><th class="n">Tests</th><th>What is verified</th></tr></thead>
@@ -402,6 +402,7 @@ tr.best td { background: var(--accent-soft); }
     <tr><td>Real-time streaming</td><td class="n">7</td><td>Packet-to-flow assembly, replay rate, fault injection, attack bursts, pause</td></tr>
     <tr><td>Thresholds, models, alerts</td><td class="n">7</td><td>Threshold budgets honoured, all models train and explain, alert files written correctly</td></tr>
     <tr><td>Dashboard</td><td class="n">3</td><td>All views render, every model selectable, live replay streams flows</td></tr>
+    <tr><td>Web engine parity</td><td class="n">6</td><td>The browser-deployed numpy engine reproduces the trained model: identical preprocessing, probabilities within 10<sup>-6</sup>, matching explanations and guard decisions</td></tr>
   </tbody>
 </table></div>
 <p>The tests found two defects that were then fixed: threshold rounding could exceed the 1% budget by 0.02 percentage points, and missing values were written to alert files as <code>NaN</code>, which is not valid JSON.</p>
